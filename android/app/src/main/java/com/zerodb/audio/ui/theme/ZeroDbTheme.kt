@@ -11,33 +11,35 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
 
 /**
- * Apple HIG (iOS 18) Semantic Dark Mode Color System.
- * Pure OLED black canvas + uniform #1C1C1E inset grouped cards + #38383A hairline separators.
+ * 0dB Refined Studio-Minimal Dark System:
+ * Combines the calm Obsidian/Charcoal + Warm Studio Amber + Crisp White palette
+ * with strict Apple HIG uniform 16dp grouped geometry and typography hierarchy.
  */
 object AppleColors {
-    val SystemBackground = Color(0xFF000000)         // systemGroupedBackground
-    val SecondarySurface = Color(0xFF1C1C1E)         // secondarySystemGroupedBackground
-    val TertiaryFill = Color(0xFF2C2C2E)             // tertiarySystemFill
-    val ActiveSegment = Color(0xFF48484A)            // segmented control selected thumb
-    val Separator = Color(0xFF38383A)                // separator hairline
-    val SubtleGrid = Color(0x18FFFFFF)               // graph grid lines
+    val SystemBackground = Color(0xFF0C0D10)         // Deep matte obsidian (calm, warm-neutral)
+    val SecondarySurface = Color(0xFF16181D)         // Uniform elevated charcoal card
+    val TertiaryFill = Color(0xFF22252D)             // Segmented tracks & subtle pill fills
+    val ActiveSegment = Color(0xFF343844)            // Selected segmented thumb
+    val Separator = Color(0x18FFFFFF)                // Soft 9% translucent inset hairline
+    val SubtleGrid = Color(0x12FFFFFF)               // Graph logarithmic grid
 
-    val LabelPrimary = Color(0xFFFFFFFF)             // primaryLabel
-    val LabelSecondary = Color(0xFF98989F)           // secondaryLabel (~60% #EBEBF5)
-    val LabelTertiary = Color(0xFF5A5A60)            // tertiaryLabel (~30% #EBEBF5)
+    val LabelPrimary = Color(0xFFF5F6F8)
+    val LabelSecondary = Color(0xFF9CA3AF)
+    val LabelTertiary = Color(0xFF646B78)
 
-    val SystemBlue = Color(0xFF0A84FF)               // Apple primary interactive accent
-    val SystemBlueFill = Color(0x290A84FF)           // Soft translucent curve fill
-    val SystemGreen = Color(0xFF30D158)              // Active switch & verified status
-    val SystemOrange = Color(0xFFFF9F0A)             // Standby / notice
-    val SystemRed = Color(0xFFFF453A)                // Destructive action / clip
+    // Bespoke Studio Signal Accents (replacing harsh generic iOS blue)
+    val SystemBlue = Color(0xFFF0B429)               // Warm Studio Amber for active controls & PEQ curve
+    val SystemBlueFill = Color(0x2AF0B429)           // Soft warm translucent curve fill
+    val SystemGreen = Color(0xFF22C55E)              // Active switch & verified 0 dB status
+    val SystemOrange = Color(0xFFF59E0B)             // Standby / notice
+    val SystemRed = Color(0xFFEF4444)                // Destructive action
 }
 
-private val AppleDarkScheme = darkColorScheme(
+private val StudioMinimalDarkScheme = darkColorScheme(
     primary = AppleColors.SystemBlue,
-    onPrimary = Color.White,
+    onPrimary = AppleColors.SystemBackground,
     secondary = AppleColors.SystemGreen,
-    onSecondary = Color.Black,
+    onSecondary = AppleColors.SystemBackground,
     background = AppleColors.SystemBackground,
     onBackground = AppleColors.LabelPrimary,
     surface = AppleColors.SecondarySurface,
@@ -52,8 +54,8 @@ val AppleTypography = Typography(
     displaySmall = TextStyle(
         fontFamily = FontFamily.SansSerif,
         fontWeight = FontWeight.Bold,
-        fontSize = 32.sp,
-        letterSpacing = (-0.6).sp,
+        fontSize = 30.sp,
+        letterSpacing = (-0.5).sp,
         color = AppleColors.LabelPrimary,
     ),
     titleMedium = TextStyle(
@@ -95,7 +97,7 @@ val TabularNumberStyle = TextStyle(
 @Composable
 fun ZeroDbTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = AppleDarkScheme,
+        colorScheme = StudioMinimalDarkScheme,
         typography = AppleTypography,
         content = content,
     )

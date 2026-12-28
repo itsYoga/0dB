@@ -66,6 +66,12 @@ class AndroidSystemEqAdapter : SystemEqPort {
         lastCeilingDb = ceilingDb
         lastGains31 = bandGains31Db.copyOf(ISO_31_FREQS.size)
 
+        if (!enabled) {
+            // Release DynamicsProcessing completely when EQ is disabled so streaming audio is 100% untouched
+            releaseEffectOnly()
+            return currentStatus()
+        }
+
         if (dp == null) {
             rebindAndApply()
         } else {

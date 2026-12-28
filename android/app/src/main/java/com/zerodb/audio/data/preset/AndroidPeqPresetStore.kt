@@ -157,8 +157,9 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
 
     override fun loadPreferences(): UserPreferencesSnapshot {
         val activeId = prefs.getString(KEY_ACTIVE_PRESET, "flat_neutral") ?: "flat_neutral"
-        val enabled = prefs.getBoolean(KEY_PEQ_ENABLED, true)
-        val globalMix = prefs.getBoolean(KEY_GLOBAL_MIX, true)
+        // Default OFF on fresh install so launching 0dB never interferes with active Spotify/TIDAL audio
+        val enabled = prefs.getBoolean(KEY_PEQ_ENABLED, false)
+        val globalMix = prefs.getBoolean(KEY_GLOBAL_MIX, false)
         val ceiling = prefs.getFloat(KEY_CEILING_DB, 0.0f).toDouble()
         val customs = parseCustomPresets(prefs.getString(KEY_CUSTOM_PRESETS, "[]") ?: "[]")
 

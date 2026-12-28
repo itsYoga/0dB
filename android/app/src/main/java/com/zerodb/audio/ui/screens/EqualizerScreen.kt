@@ -155,7 +155,7 @@ fun EqualizerScreen(
                 ) {
                     Text(
                         text = "${idx + 1} · $freqStr Hz",
-                        color = if (isSel) Color.White else AppleColors.LabelSecondary,
+                        color = if (isSel) AppleColors.SystemBackground else AppleColors.LabelSecondary,
                         fontSize = 13.sp,
                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                     )

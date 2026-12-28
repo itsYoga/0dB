@@ -3,8 +3,10 @@ package com.zerodb.audio.usb
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbDeviceConnection
+import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.media.AudioManager
 import android.os.Build
@@ -12,11 +14,16 @@ import com.zerodb.audio.audio.ZeroDbNative
 import kotlin.math.min
 
 /**
- * Unlocks USB-C DAC hardware volume to 0 dB (0x0000) via UAC 1.0/2.0 Control Transfers
- * without claiming the audio interface (preserving Android AudioTrack playback).
+ * Unlocks USB-C DAC hardware volume to 0 dB (0x0000) via a 4-tier non-destructive strategy:
  *
- * Includes mandatory Anti-Blast protection: attenuates Android STREAM_MUSIC volume to <= 25%
- * BEFORE writing 0 dB to the DAC so sensitive IEMs (e.g., Thieaudio Monarch MKIV) are never blasted.
+ * - Tier 1: Class Interface controlTransfer (0x21) WITHOUT claiming any interface (zero dropout).
+ * - Tier 2: Class Device controlTransfer (0x20) WITHOUT claiming any interface (usbfs never blocks 0x20).
+ * - Tier 3: Non-force claimInterface(acIface, false) -> SET_CUR -> releaseInterface.
+ * - Tier 4 (Strict Apple USB-C Dongle path):
+ *     Detach & claim ALL USB_CLASS_AUDIO interfaces (Control + Playback + Mic) so `snd-usb-audio`
+ *     releases cleanly -> unmute + write 0 dB to discrete Left (0x0201) & Right (0x0202) channels ->
+ *     release ALL claimed interfaces -> call Linux `USBDEVFS_CONNECT` on AudioControl (IF#0)
+ *     so `snd-usb-audio` cleanly re-binds ALL 3 interfaces and restores Spotify/TIDAL audio!
  */
 class UsbDacVolumeController(private val context: Context) {
 
@@ -25,6 +32,7 @@ class UsbDacVolumeController(private val context: Context) {
 
         private const val REQ_TYPE_GET_CLASS_IFACE = 0xA1
         private const val REQ_TYPE_SET_CLASS_IFACE = 0x21
+        private const val REQ_TYPE_SET_CLASS_DEVICE = 0x20
 
         private const val UAC1_SET_CUR = 0x01
         private const val UAC1_GET_CUR = 0x81
@@ -46,9 +54,6 @@ class UsbDacVolumeController(private val context: Context) {
         val message: String,
     )
 
-    /**
-     * Requests USB permission using an Android 14+ compliant explicit Intent + FLAG_MUTABLE.
-     */
     fun requestPermission(usbManager: UsbManager, device: UsbDevice) {
         val intent = Intent(ACTION_USB_PERMISSION).apply {
             setPackage(context.packageName)
@@ -64,9 +69,11 @@ class UsbDacVolumeController(private val context: Context) {
 
     fun unlockToZeroDb(usbManager: UsbManager, device: UsbDevice): UnlockResult {
         val connection = usbManager.openDevice(device)
-            ?: return UnlockResult(false, null, false, "Failed to open UsbDeviceConnection")
+            ?: return UnlockResult(false, null, false, "Failed to open USB device")
 
-        var claimedInterface: android.hardware.usb.UsbInterface? = null
+        val claimedInterfaces = mutableListOf<UsbInterface>()
+        var acInterfaceId = 0
+
         return try {
             val raw = connection.rawDescriptors
                 ?: return UnlockResult(false, null, false, "Raw USB descriptors unavailable")
@@ -74,50 +81,72 @@ class UsbDacVolumeController(private val context: Context) {
             val target = UacDescriptorParser.findPlaybackFeatureUnit(raw)
                 ?: return UnlockResult(false, null, false, "No playback UAC Feature Unit found")
 
+            acInterfaceId = target.acInterfaceNumber
+
             // Mandatory Anti-Blast Guard BEFORE unlocking DAC hardware gain
             val attenuated = enforceSafeSystemVolume()
 
-            // Claim AudioControl interface (required by Linux usbfs on Android 14/15 for 0x21 SET_CUR)
-            for (i in 0 until device.interfaceCount) {
-                val iface = device.getInterface(i)
-                if (iface.id == target.acInterfaceNumber) {
-                    if (connection.claimInterface(iface, true)) {
-                        claimedInterface = iface
-                    }
-                    break
+            // Tier 1: Try 0x21 (Interface recipient) with NO claim (zero interruption)
+            if (attemptWriteZeroDb(connection, target, REQ_TYPE_SET_CLASS_IFACE)) {
+                return UnlockResult(true, 0.0f, attenuated, "0.0 dB unlocked (Tier 1 · zero dropout)")
+            }
+
+            // Tier 2: Try 0x20 (Device recipient) with NO claim (usbfs does not block 0x20)
+            if (attemptWriteZeroDb(connection, target, REQ_TYPE_SET_CLASS_DEVICE)) {
+                return UnlockResult(true, 0.0f, attenuated, "0.0 dB unlocked (Tier 2 · zero dropout)")
+            }
+
+            // Tier 3: Try non-force claim on AudioControl interface
+            val acIface = findInterfaceById(device, target.acInterfaceNumber)
+            if (acIface != null && connection.claimInterface(acIface, false)) {
+                claimedInterfaces += acIface
+                if (attemptWriteZeroDb(connection, target, REQ_TYPE_SET_CLASS_IFACE)) {
+                    connection.releaseInterface(acIface)
+                    claimedInterfaces.clear()
+                    return UnlockResult(true, 0.0f, attenuated, "0.0 dB unlocked (Tier 3 · clean release)")
+                }
+                connection.releaseInterface(acIface)
+                claimedInterfaces.clear()
+            }
+
+            // Tier 4 (Strict Apple USB-C Dongle path):
+            // Detach & claim ALL USB_CLASS_AUDIO interfaces (0: Control, 1: Out, 2: In)
+            // so `snd-usb-audio` tears down cleanly and can cleanly re-bind ALL interfaces!
+            val audioIfaces = collectUniqueAudioInterfaces(device)
+            for (iface in audioIfaces) {
+                if (connection.claimInterface(iface, true)) {
+                    claimedInterfaces += iface
                 }
             }
 
             val maxVolRaw = queryMaxVolumeRaw(connection, target) ?: 0
-            // Never exceed 0 dB (0x0000) to avoid positive hardware clipping
             val targetRaw = min(0, maxVolRaw)
 
-            // Ensure Feature Unit is unmuted before setting volume (some USB dongles boot muted)
-            writeUnmute(connection, target)
-
-            val wrote = writeVolumeRaw(connection, target, targetRaw)
+            writeUnmute(connection, target, REQ_TYPE_SET_CLASS_IFACE)
+            val wrote = writeVolumeRaw(connection, target, targetRaw, REQ_TYPE_SET_CLASS_IFACE)
             val verifiedRaw = if (wrote) queryCurrentVolumeRaw(connection, target) else null
 
-            // Release userspace claim and IMMEDIATELY re-attach Linux `snd-usb-audio` driver
-            // via USBDEVFS_CONNECT so Spotify / Tidal / system audio does NOT go silent!
-            var reattached = false
-            claimedInterface?.let { iface ->
+            // Release ALL claimed audio interfaces BEFORE re-attaching kernel driver
+            for (iface in claimedInterfaces) {
                 connection.releaseInterface(iface)
-                claimedInterface = null
-                if (ZeroDbNative.isLoaded) {
-                    val rc = ZeroDbNative.nativeReattachKernelDriver(connection.fileDescriptor, iface.id)
-                    reattached = (rc >= 0)
-                }
+            }
+            claimedInterfaces.clear()
+
+            // Re-attach Linux `snd-usb-audio` driver to AudioControl IF#0 (which automatically claims IF#1 & IF#2)
+            val rebindRc = if (ZeroDbNative.isLoaded) {
+                ZeroDbNative.nativeReattachKernelDriver(connection.fileDescriptor, acInterfaceId)
+            } else {
+                -99
             }
 
             if (wrote) {
                 val finalDb = (verifiedRaw ?: targetRaw) / 256.0f
-                val driverNote = if (reattached) "audio driver restored" else "replug if silent"
+                val driverStatus = if (rebindRc >= 0) "driver restored" else "rebind rc=$rebindRc"
                 UnlockResult(
                     success = true,
                     appliedDb = finalDb,
                     systemVolumeAttenuated = attenuated,
-                    message = "Hardware gain ${"%.1f".format(finalDb)} dB · $driverNote",
+                    message = "${"%.1f".format(finalDb)} dB unlocked (Tier 4 · $driverStatus)",
                 )
             } else {
                 UnlockResult(
@@ -128,14 +157,46 @@ class UsbDacVolumeController(private val context: Context) {
                 )
             }
         } finally {
-            claimedInterface?.let { iface ->
-                connection.releaseInterface(iface)
+            if (claimedInterfaces.isNotEmpty()) {
+                for (iface in claimedInterfaces) {
+                    connection.releaseInterface(iface)
+                }
+                claimedInterfaces.clear()
                 if (ZeroDbNative.isLoaded) {
-                    ZeroDbNative.nativeReattachKernelDriver(connection.fileDescriptor, iface.id)
+                    ZeroDbNative.nativeReattachKernelDriver(connection.fileDescriptor, acInterfaceId)
                 }
             }
             connection.close()
         }
+    }
+
+    private fun attemptWriteZeroDb(
+        conn: UsbDeviceConnection,
+        target: UacDescriptorParser.PlaybackFeatureUnit,
+        requestType: Int,
+    ): Boolean {
+        writeUnmute(conn, target, requestType)
+        return writeVolumeRaw(conn, target, 0, requestType)
+    }
+
+    private fun findInterfaceById(device: UsbDevice, id: Int): UsbInterface? {
+        for (i in 0 until device.interfaceCount) {
+            val iface = device.getInterface(i)
+            if (iface.id == id) return iface
+        }
+        return null
+    }
+
+    private fun collectUniqueAudioInterfaces(device: UsbDevice): List<UsbInterface> {
+        val seenIds = mutableSetOf<Int>()
+        val result = mutableListOf<UsbInterface>()
+        for (i in 0 until device.interfaceCount) {
+            val iface = device.getInterface(i)
+            if (iface.interfaceClass == UsbConstants.USB_CLASS_AUDIO && seenIds.add(iface.id)) {
+                result += iface
+            }
+        }
+        return result
     }
 
     private fun enforceSafeSystemVolume(): Boolean {
@@ -156,39 +217,17 @@ class UsbDacVolumeController(private val context: Context) {
         target: UacDescriptorParser.PlaybackFeatureUnit,
     ): Int? {
         val wIndex = (target.featureUnitId shl 8) or target.acInterfaceNumber
-        val channelsToTry = intArrayOf(0, 1)
-
-        for (ch in channelsToTry) {
+        // Try Left (1) first (Apple Dongle stalls Master channel 0!), then Master (0)
+        for (ch in intArrayOf(1, 0)) {
             val wValue = (FU_VOLUME_CONTROL shl 8) or ch
             if (target.uacVersion == UacDescriptorParser.UacVersion.UAC_2_0) {
                 val buf = ByteArray(14)
-                val n = conn.controlTransfer(
-                    REQ_TYPE_GET_CLASS_IFACE,
-                    UAC2_RANGE,
-                    wValue,
-                    wIndex,
-                    buf,
-                    buf.size,
-                    TIMEOUT_MS,
-                )
-                // UAC2 RANGE: wNumSubRanges (2B), wMIN (2B), wMAX (2B), wRES (2B)
-                if (n >= 8) {
-                    return readS16Le(buf, 4)
-                }
+                val n = conn.controlTransfer(REQ_TYPE_GET_CLASS_IFACE, UAC2_RANGE, wValue, wIndex, buf, buf.size, TIMEOUT_MS)
+                if (n >= 8) return readS16Le(buf, 4)
             } else {
                 val buf = ByteArray(2)
-                val n = conn.controlTransfer(
-                    REQ_TYPE_GET_CLASS_IFACE,
-                    UAC1_GET_MAX,
-                    wValue,
-                    wIndex,
-                    buf,
-                    buf.size,
-                    TIMEOUT_MS,
-                )
-                if (n == 2) {
-                    return readS16Le(buf, 0)
-                }
+                val n = conn.controlTransfer(REQ_TYPE_GET_CLASS_IFACE, UAC1_GET_MAX, wValue, wIndex, buf, buf.size, TIMEOUT_MS)
+                if (n == 2) return readS16Le(buf, 0)
             }
         }
         return null
@@ -198,66 +237,31 @@ class UsbDacVolumeController(private val context: Context) {
         conn: UsbDeviceConnection,
         target: UacDescriptorParser.PlaybackFeatureUnit,
         rawS16: Int,
+        requestType: Int,
     ): Boolean {
         val wIndex = (target.featureUnitId shl 8) or target.acInterfaceNumber
-        val req = if (target.uacVersion == UacDescriptorParser.UacVersion.UAC_2_0) {
-            UAC2_CUR
-        } else {
-            UAC1_SET_CUR
-        }
+        val req = if (target.uacVersion == UacDescriptorParser.UacVersion.UAC_2_0) UAC2_CUR else UAC1_SET_CUR
         val payload = byteArrayOf((rawS16 and 0xFF).toByte(), ((rawS16 shr 8) and 0xFF).toByte())
 
-        // Try Master channel (0) first; fall back to L (1) + R (2)
-        val masterOk = conn.controlTransfer(
-            REQ_TYPE_SET_CLASS_IFACE,
-            req,
-            (FU_VOLUME_CONTROL shl 8) or 0,
-            wIndex,
-            payload,
-            payload.size,
-            TIMEOUT_MS,
-        ) >= 0
+        // Prefer discrete stereo channels Left (0x0201) + Right (0x0202) first (Apple Dongle requires this!)
+        val leftOk = conn.controlTransfer(requestType, req, (FU_VOLUME_CONTROL shl 8) or 1, wIndex, payload, payload.size, TIMEOUT_MS) >= 0
+        val rightOk = conn.controlTransfer(requestType, req, (FU_VOLUME_CONTROL shl 8) or 2, wIndex, payload, payload.size, TIMEOUT_MS) >= 0
+        if (leftOk && rightOk) return true
 
-        if (masterOk) return true
-
-        val leftOk = conn.controlTransfer(
-            REQ_TYPE_SET_CLASS_IFACE,
-            req,
-            (FU_VOLUME_CONTROL shl 8) or 1,
-            wIndex,
-            payload,
-            payload.size,
-            TIMEOUT_MS,
-        ) >= 0
-        val rightOk = conn.controlTransfer(
-            REQ_TYPE_SET_CLASS_IFACE,
-            req,
-            (FU_VOLUME_CONTROL shl 8) or 2,
-            wIndex,
-            payload,
-            payload.size,
-            TIMEOUT_MS,
-        ) >= 0
-        return leftOk && rightOk
+        // Fallback to Master channel (0x0200) for DACs with unified master control
+        return conn.controlTransfer(requestType, req, (FU_VOLUME_CONTROL shl 8) or 0, wIndex, payload, payload.size, TIMEOUT_MS) >= 0
     }
 
     private fun writeUnmute(
         conn: UsbDeviceConnection,
         target: UacDescriptorParser.PlaybackFeatureUnit,
+        requestType: Int,
     ) {
         val wIndex = (target.featureUnitId shl 8) or target.acInterfaceNumber
         val req = if (target.uacVersion == UacDescriptorParser.UacVersion.UAC_2_0) UAC2_CUR else UAC1_SET_CUR
         val unmute = byteArrayOf(0x00)
         for (ch in intArrayOf(0, 1, 2)) {
-            conn.controlTransfer(
-                REQ_TYPE_SET_CLASS_IFACE,
-                req,
-                (FU_MUTE_CONTROL shl 8) or ch,
-                wIndex,
-                unmute,
-                unmute.size,
-                TIMEOUT_MS,
-            )
+            conn.controlTransfer(requestType, req, (FU_MUTE_CONTROL shl 8) or ch, wIndex, unmute, unmute.size, TIMEOUT_MS)
         }
     }
 
@@ -268,16 +272,8 @@ class UsbDacVolumeController(private val context: Context) {
         val wIndex = (target.featureUnitId shl 8) or target.acInterfaceNumber
         val req = if (target.uacVersion == UacDescriptorParser.UacVersion.UAC_2_0) UAC2_CUR else UAC1_GET_CUR
         val buf = ByteArray(2)
-        for (ch in intArrayOf(0, 1)) {
-            val n = conn.controlTransfer(
-                REQ_TYPE_GET_CLASS_IFACE,
-                req,
-                (FU_VOLUME_CONTROL shl 8) or ch,
-                wIndex,
-                buf,
-                buf.size,
-                TIMEOUT_MS,
-            )
+        for (ch in intArrayOf(1, 0)) {
+            val n = conn.controlTransfer(REQ_TYPE_GET_CLASS_IFACE, req, (FU_VOLUME_CONTROL shl 8) or ch, wIndex, buf, buf.size, TIMEOUT_MS)
             if (n == 2) return readS16Le(buf, 0)
         }
         return null
