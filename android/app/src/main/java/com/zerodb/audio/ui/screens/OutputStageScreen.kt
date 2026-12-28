@@ -17,11 +17,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.Refresh
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Usb
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -35,6 +30,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zerodb.audio.ui.icons.ZeroDbIcons
 import com.zerodb.audio.ui.theme.MonoReadoutStyle
 import com.zerodb.audio.ui.theme.ZeroDbColors
 
@@ -77,16 +73,11 @@ fun OutputStageScreen(
                     .clip(CircleShape)
                     .background(ZeroDbColors.InteractiveSurface),
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.Refresh,
-                    contentDescription = "Rescan USB DAC",
-                    tint = ZeroDbColors.TextPrimary,
-                    modifier = Modifier.size(18.dp),
-                )
+                Icon(ZeroDbIcons.Refresh, contentDescription = "Rescan USB DAC", tint = ZeroDbColors.TextPrimary, modifier = Modifier.size(18.dp))
             }
         }
 
-        // 1. USB-C DAC Hardware Card (Spotify/Discord smooth 16dp elevation)
+        // 1. USB-C DAC Hardware Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -95,35 +86,29 @@ fun OutputStageScreen(
                 .padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(
-                        modifier = Modifier
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .background(ZeroDbColors.InteractiveSurface),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Usb,
-                            contentDescription = null,
-                            tint = if (state.isUnlockedZeroDb) ZeroDbColors.SignalAmber else ZeroDbColors.TextPrimary,
-                            modifier = Modifier.size(20.dp),
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column {
-                        Text(state.usbDeviceName, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = if (state.isUnlockedZeroDb) "Hardware gain unlocked (0.0 dB)" else "OS default hardware gain",
-                            color = if (state.isUnlockedZeroDb) ZeroDbColors.SignalAmber else ZeroDbColors.TextSecondary,
-                            fontSize = 12.sp,
-                        )
-                    }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(ZeroDbColors.InteractiveSurface),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = ZeroDbIcons.UsbDac,
+                        contentDescription = null,
+                        tint = if (state.isUnlockedZeroDb) ZeroDbColors.SignalAmber else ZeroDbColors.TextPrimary,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column {
+                    Text(state.usbDeviceName, style = MaterialTheme.typography.titleMedium)
+                    Text(
+                        text = if (state.isUnlockedZeroDb) "Hardware gain unlocked (0.0 dB)" else "OS default hardware gain",
+                        color = if (state.isUnlockedZeroDb) ZeroDbColors.SignalAmber else ZeroDbColors.TextSecondary,
+                        fontSize = 12.sp,
+                    )
                 }
             }
 
@@ -132,7 +117,6 @@ fun OutputStageScreen(
                 style = MonoReadoutStyle.copy(fontSize = 11.sp, color = ZeroDbColors.TextSecondary),
             )
 
-            // Full-width flagship Pill CTA button
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -144,7 +128,7 @@ fun OutputStageScreen(
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Icon(
-                    imageVector = Icons.Rounded.Bolt,
+                    imageVector = ZeroDbIcons.Bolt,
                     contentDescription = null,
                     tint = if (state.isUnlockedZeroDb) ZeroDbColors.SignalAmber else ZeroDbColors.ObsidianBg,
                     modifier = Modifier.size(18.dp),
@@ -169,12 +153,7 @@ fun OutputStageScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(
-                    imageVector = Icons.Rounded.Shield,
-                    contentDescription = null,
-                    tint = ZeroDbColors.SignalEmerald,
-                    modifier = Modifier.size(20.dp),
-                )
+                Icon(ZeroDbIcons.Shield, contentDescription = null, tint = ZeroDbColors.SignalEmerald, modifier = Modifier.size(20.dp))
                 Spacer(Modifier.width(10.dp))
                 Column {
                     Text("Anti-Blast Protection", style = MaterialTheme.typography.titleMedium)
@@ -213,7 +192,7 @@ fun OutputStageScreen(
             }
         }
 
-        // 3. Clean Signal Path List (GitHub Primer / Roon inspired — single card with hairline dividers)
+        // 3. Signal Path Card
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -267,12 +246,7 @@ private fun SignalRow(title: String, subtitle: String, dotColor: Color) {
             .padding(vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Box(
-            modifier = Modifier
-                .size(8.dp)
-                .clip(CircleShape)
-                .background(dotColor),
-        )
+        Box(modifier = Modifier.size(8.dp).clip(CircleShape).background(dotColor))
         Spacer(Modifier.width(12.dp))
         Column {
             Text(title, color = ZeroDbColors.TextPrimary, fontSize = 14.sp, fontWeight = FontWeight.Medium)

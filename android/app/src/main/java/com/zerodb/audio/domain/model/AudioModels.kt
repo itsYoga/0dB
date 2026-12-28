@@ -39,3 +39,35 @@ data class LoadedTrack(
     val artistAlbum: String,
     val embeddedArtworkBytes: ByteArray?,
 )
+
+/**
+ * Local audio file discovered by `LibraryScannerPort` (MediaStore).
+ */
+data class LibraryTrack(
+    val id: Long,
+    val contentUri: String,
+    val filePath: String?,
+    val title: String,
+    val artist: String,
+    val album: String,
+    val albumId: Long,
+    val folderName: String,
+    val durationMs: Long,
+    val formatTag: String,
+    val isLossless: Boolean,
+)
+
+data class SavedPeqPreset(
+    val id: String,
+    val name: String,
+    val subtitle: String,
+    val parametricEqTxt: String,
+    val isBuiltIn: Boolean,
+)
+
+data class UserPreferencesSnapshot(
+    val activePresetId: String,
+    val peqBypassed: Boolean,
+    val digitalCeilingDb: Double,
+    val customPresets: List<SavedPeqPreset>,
+)

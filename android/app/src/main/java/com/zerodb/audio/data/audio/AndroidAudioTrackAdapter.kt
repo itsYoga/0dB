@@ -3,6 +3,7 @@ package com.zerodb.audio.data.audio
 import android.content.Context
 import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
+import android.media.AudioFocusRequest
 import android.media.AudioFormat
 import android.media.AudioManager
 import android.media.AudioMixerAttributes
@@ -16,39 +17,68 @@ import com.zerodb.audio.domain.port.AudioEnginePort
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Android platform adapter implementing `AudioEnginePort` (Route A: AudioTrack + Android 14+ Bit-Perfect probe).
- * Can be swapped cleanly with a v2 Userspace UAC adapter without modifying ViewModel or UI.
+ * Android platform adapter implementing `AudioEnginePort`.
+ * Features:
+ * - Opportunistic Android 14+ `MIXER_BEHAVIOR_BIT_PERFECT` probing + graceful Float32/Rubato fallback
+ * - True click-free Pause / Resume (triggers 400ms cosine soft fade-in on resume)
+ * - Automatic AudioFocus handling (pauses cleanly on phone calls / competing media)
+ * - Seamless EOF callback for automatic queue advancement
  */
 class AndroidAudioTrackAdapter(private val appContext: Context) : AudioEnginePort {
 
-    private val isPlaying = AtomicBoolean(false)
+    private val audioManager = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private val isRunning = AtomicBoolean(false)
+    private val isPaused = AtomicBoolean(false)
+
     private var renderThread: Thread? = null
     private var audioTrack: AudioTrack? = null
     private var nativeHandle: Long = 0L
+    private var focusRequest: AudioFocusRequest? = null
+
+    private val audioFocusListener = AudioManager.OnAudioFocusChangeListener { change ->
+        when (change) {
+            AudioManager.AUDIOFOCUS_LOSS,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT,
+            AudioManager.AUDIOFOCUS_LOSS_TRANSIENT_CAN_DUCK -> pausePlayback()
+        }
+    }
 
     private fun findUsbAudioOutput(): AudioDeviceInfo? {
-        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
-        return am.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
+        return audioManager.getDevices(AudioManager.GET_DEVICES_OUTPUTS).firstOrNull {
             it.type == AudioDeviceInfo.TYPE_USB_HEADSET || it.type == AudioDeviceInfo.TYPE_USB_DEVICE
         }
+    }
+
+    private fun requestFocus(attrs: AudioAttributes) {
+        val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+            .setAudioAttributes(attrs)
+            .setOnAudioFocusChangeListener(audioFocusListener)
+            .build()
+        focusRequest = req
+        audioManager.requestAudioFocus(req)
+    }
+
+    private fun abandonFocus() {
+        focusRequest?.let { audioManager.abandonAudioFocusRequest(it) }
+        focusRequest = null
     }
 
     override fun startPlayback(
         filePath: String,
         digitalCeilingDb: Double,
         initialAutoEqTxt: String?,
+        onCompleted: () -> Unit,
         onError: (String) -> Unit,
     ): PlaybackPathState? {
         stopPlayback()
 
         if (!ZeroDbNative.isLoaded) {
-            onError("Rust native library (libzerodb_ffi.so) not built yet. Run scripts/build-android-rust.sh")
+            onError("Rust native library (libzerodb_ffi.so) not loaded.")
             return null
         }
 
-        val am = appContext.getSystemService(Context.AUDIO_SERVICE) as AudioManager
         val usbDev = findUsbAudioOutput()
-        val nativeOutRate = am.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48_000
+        val nativeOutRate = audioManager.getProperty(AudioManager.PROPERTY_OUTPUT_SAMPLE_RATE)?.toIntOrNull() ?: 48_000
 
         val tempHandle = ZeroDbNative.nativeOpenPlayer(filePath, 0, digitalCeilingDb)
         if (tempHandle == 0L) {
@@ -66,13 +96,13 @@ class AndroidAudioTrackAdapter(private val appContext: Context) : AudioEnginePor
         var chosenOutRate = nativeOutRate
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE && usbDev != null) {
-            val supported = am.getSupportedMixerAttributes(usbDev)
+            val supported = audioManager.getSupportedMixerAttributes(usbDev)
             val bpAttr = supported.firstOrNull { attr ->
                 attr.mixerBehavior == AudioMixerAttributes.MIXER_BEHAVIOR_BIT_PERFECT &&
                     attr.format.sampleRate == trackSr
             }
             if (bpAttr != null) {
-                bitPerfectActive = am.setPreferredMixerAttributes(audioAttributes, usbDev, bpAttr)
+                bitPerfectActive = audioManager.setPreferredMixerAttributes(audioAttributes, usbDev, bpAttr)
                 if (bitPerfectActive) chosenOutRate = trackSr
             }
         }
@@ -116,22 +146,41 @@ class AndroidAudioTrackAdapter(private val appContext: Context) : AudioEnginePor
             track.setPreferredDevice(usbDev)
         }
 
+        requestFocus(audioAttributes)
         audioTrack = track
-        isPlaying.set(true)
+        isPaused.set(false)
+        isRunning.set(true)
         track.play()
 
         renderThread = Thread({
             Process.setThreadPriority(Process.THREAD_PRIORITY_URGENT_AUDIO)
             val pcmBuf = FloatArray(1024 * 2)
-            while (isPlaying.get()) {
+            var reachedEof = false
+
+            while (isRunning.get()) {
+                if (isPaused.get()) {
+                    try {
+                        Thread.sleep(25)
+                    } catch (_: InterruptedException) {
+                        break
+                    }
+                    continue
+                }
+
                 val handle = nativeHandle
                 if (handle == 0L) break
+
                 val frames = ZeroDbNative.nativeRenderF32(handle, pcmBuf)
                 if (frames <= 0) {
-                    isPlaying.set(false)
+                    reachedEof = true
+                    isRunning.set(false)
                     break
                 }
                 track.write(pcmBuf, 0, frames * 2, AudioTrack.WRITE_BLOCKING)
+            }
+
+            if (reachedEof) {
+                onCompleted()
             }
         }, "0dB-AudioRender").apply { start() }
 
@@ -144,8 +193,30 @@ class AndroidAudioTrackAdapter(private val appContext: Context) : AudioEnginePor
         )
     }
 
+    override fun pausePlayback() {
+        if (!isRunning.get()) return
+        isPaused.set(true)
+        try {
+            audioTrack?.pause()
+        } catch (_: IllegalStateException) {
+        }
+    }
+
+    override fun resumePlayback() {
+        if (!isRunning.get()) return
+        val h = nativeHandle
+        if (h != 0L) ZeroDbNative.nativeTriggerSoftFadeIn(h)
+        isPaused.set(false)
+        try {
+            audioTrack?.play()
+        } catch (_: IllegalStateException) {
+        }
+    }
+
     override fun stopPlayback() {
-        isPlaying.set(false)
+        isRunning.set(false)
+        isPaused.set(false)
+        renderThread?.interrupt()
         renderThread?.join(500)
         renderThread = null
 
@@ -158,6 +229,7 @@ class AndroidAudioTrackAdapter(private val appContext: Context) : AudioEnginePor
             }
         }
         audioTrack = null
+        abandonFocus()
 
         if (nativeHandle != 0L) {
             ZeroDbNative.nativeClosePlayer(nativeHandle)
@@ -187,12 +259,13 @@ class AndroidAudioTrackAdapter(private val appContext: Context) : AudioEnginePor
 
     override fun pollTelemetry(): LiveAudioTelemetry {
         val h = nativeHandle
-        if (h == 0L || !isPlaying.get()) return LiveAudioTelemetry()
+        if (h == 0L || !isRunning.get()) return LiveAudioTelemetry()
+        val paused = isPaused.get()
         return LiveAudioTelemetry(
             positionSec = ZeroDbNative.nativeGetPositionSeconds(h),
             durationSec = ZeroDbNative.nativeGetDurationSeconds(h),
-            peakLDb = ZeroDbNative.nativeGetPeakDbL(h),
-            peakRDb = ZeroDbNative.nativeGetPeakDbR(h),
+            peakLDb = if (paused) -96.0 else ZeroDbNative.nativeGetPeakDbL(h),
+            peakRDb = if (paused) -96.0 else ZeroDbNative.nativeGetPeakDbR(h),
             clippedSamples = ZeroDbNative.nativeGetClippedSamples(h),
         )
     }

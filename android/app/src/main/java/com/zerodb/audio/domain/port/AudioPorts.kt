@@ -2,14 +2,16 @@ package com.zerodb.audio.domain.port
 
 import com.zerodb.audio.domain.model.DacDeviceInfo
 import com.zerodb.audio.domain.model.DacUnlockOutcome
+import com.zerodb.audio.domain.model.LibraryTrack
 import com.zerodb.audio.domain.model.LiveAudioTelemetry
 import com.zerodb.audio.domain.model.LoadedTrack
 import com.zerodb.audio.domain.model.PlaybackPathState
+import com.zerodb.audio.domain.model.SavedPeqPreset
+import com.zerodb.audio.domain.model.UserPreferencesSnapshot
 
 /**
  * Dependency Inversion (DIP) ports for 0dB.
- * `ZeroDbViewModel` depends strictly on these interfaces so platform implementations
- * (AudioTrack vs. v2 Userspace UAC, Mock tests, etc.) are completely swappable.
+ * ViewModel & Domain logic depend strictly on these interfaces.
  */
 
 interface AudioEnginePort {
@@ -17,9 +19,12 @@ interface AudioEnginePort {
         filePath: String,
         digitalCeilingDb: Double,
         initialAutoEqTxt: String?,
+        onCompleted: () -> Unit,
         onError: (String) -> Unit,
     ): PlaybackPathState?
 
+    fun pausePlayback()
+    fun resumePlayback()
     fun stopPlayback()
     fun seekSeconds(seconds: Double)
     fun applyAutoEqTxt(eqTxt: String): Double
@@ -37,4 +42,26 @@ interface UsbDacPort {
 
 interface TrackLoaderPort {
     fun loadFromUriString(uriString: String): LoadedTrack?
+}
+
+interface LibraryScannerPort {
+    fun scanLocalAudioLibrary(): List<LibraryTrack>
+    fun loadTrackArtworkBytes(track: LibraryTrack): ByteArray?
+}
+
+interface PeqPresetStorePort {
+    fun loadPreferences(): UserPreferencesSnapshot
+    fun saveState(activePresetId: String, peqBypassed: Boolean, digitalCeilingDb: Double)
+    fun saveCustomPreset(preset: SavedPeqPreset)
+    fun deleteCustomPreset(id: String)
+}
+
+interface PlaybackServicePort {
+    fun updatePlaybackNotification(
+        title: String,
+        artist: String,
+        isPlaying: Boolean,
+        artworkBytes: ByteArray?,
+    )
+    fun stopPlaybackService()
 }
