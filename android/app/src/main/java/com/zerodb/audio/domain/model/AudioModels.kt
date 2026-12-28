@@ -30,6 +30,10 @@ data class ExternalNowPlaying(
     val title: String,
     val artist: String,
     val isPlaying: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val positionUpdatedAtElapsedMs: Long,
+    val playbackSpeed: Float,
     val artworkBytes: ByteArray?,
 )
 

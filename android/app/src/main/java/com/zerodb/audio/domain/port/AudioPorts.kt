@@ -46,8 +46,10 @@ interface PeqPresetStorePort {
 
 interface MediaObserverPort {
     fun hasNotificationAccess(): Boolean
-    fun pollActiveStreamingTrack(): ExternalNowPlaying?
+    fun observeActiveTrack(): kotlinx.coroutines.flow.Flow<ExternalNowPlaying?>
+    fun refreshNow()
     fun sendPlayPause()
     fun sendNext()
     fun sendPrevious()
+    fun seekToMs(positionMs: Long)
 }

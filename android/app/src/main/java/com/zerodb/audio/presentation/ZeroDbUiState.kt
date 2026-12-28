@@ -1,9 +1,11 @@
 package com.zerodb.audio.presentation
 
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.ui.peq.PeqBandUi
+import com.zerodb.audio.ui.theme.AppleColors
 
 enum class AppTab {
     SOUND,
@@ -16,7 +18,12 @@ data class NowPlayingUi(
     val title: String,
     val artist: String,
     val isPlaying: Boolean,
+    val positionMs: Long,
+    val durationMs: Long,
+    val positionUpdatedAtElapsedMs: Long,
+    val playbackSpeed: Float,
     val artwork: ImageBitmap?,
+    val ambientTint: Color = AppleColors.SecondarySurface,
 )
 
 /**
@@ -30,12 +37,12 @@ data class ZeroDbUiState(
     val nowPlaying: NowPlayingUi? = null,
 
     // System-Wide PEQ (Spotify / Tidal / Apple Music)
-    val peqEnabled: Boolean = true,
-    val globalMixEnabled: Boolean = true,
+    val peqEnabled: Boolean = false,
+    val globalMixEnabled: Boolean = false,
     val eqStatus: SystemEqStatus = SystemEqStatus(
         attachedAppName = null,
         activeSessionId = null,
-        isGlobalMixFallback = true,
+        isGlobalMixFallback = false,
         isActive = false,
         detailText = "Play Spotify, TIDAL, or Apple Music to attach EQ",
     ),

@@ -1,5 +1,6 @@
 package com.zerodb.audio.ui.screens
 
+import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -24,13 +25,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +52,8 @@ import com.zerodb.audio.ui.components.AppleSegmentedControl
 import com.zerodb.audio.ui.components.AppleSwitch
 import com.zerodb.audio.ui.icons.ZeroDbIcons
 import com.zerodb.audio.ui.theme.AppleColors
+import com.zerodb.audio.ui.theme.TabularNumberStyle
+import kotlinx.coroutines.delay
 
 /**
  * Primary Dashboard — Refined Obsidian + Studio Amber palette with strict Apple HIG 16dp geometry.
@@ -108,79 +115,145 @@ fun SoundScreen(
                     subtitle = "Start playing on Spotify, TIDAL, or Apple Music",
                 )
             } else {
-                Row(
+                // Smooth local progress interpolation (zero IPC overhead)
+                var livePosMs by remember(nowPlaying) { mutableLongStateOf(nowPlaying.positionMs) }
+                LaunchedEffect(nowPlaying) {
+                    while (true) {
+                        val elapsed = (SystemClock.elapsedRealtime() - nowPlaying.positionUpdatedAtElapsedMs).coerceAtLeast(0L)
+                        val est = if (nowPlaying.isPlaying) {
+                            (nowPlaying.positionMs + (elapsed * nowPlaying.playbackSpeed).toLong())
+                                .coerceIn(0L, nowPlaying.durationMs.coerceAtLeast(1L))
+                        } else {
+                            nowPlaying.positionMs
+                        }
+                        livePosMs = est
+                        if (!nowPlaying.isPlaying) break
+                        delay(250L)
+                    }
+                }
+
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(nowPlaying.ambientTint, AppleColors.SecondarySurface),
+                            ),
+                        ),
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(54.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(AppleColors.TertiaryFill),
-                        contentAlignment = Alignment.Center,
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        if (nowPlaying.artwork != null) {
-                            Image(
-                                bitmap = nowPlaying.artwork,
-                                contentDescription = "Album Art",
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize(),
-                            )
-                        } else {
-                            Icon(
-                                imageVector = ZeroDbIcons.Library,
-                                contentDescription = null,
-                                tint = AppleColors.LabelSecondary,
-                                modifier = Modifier.size(22.dp),
-                            )
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(AppleColors.TertiaryFill),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            if (nowPlaying.artwork != null) {
+                                Image(
+                                    bitmap = nowPlaying.artwork,
+                                    contentDescription = "Album Art",
+                                    contentScale = ContentScale.Crop,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                            } else {
+                                Icon(
+                                    imageVector = ZeroDbIcons.Library,
+                                    contentDescription = null,
+                                    tint = AppleColors.LabelSecondary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
                         }
-                    }
 
-                    Spacer(Modifier.width(12.dp))
+                        Spacer(Modifier.width(12.dp))
 
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = nowPlaying.appName.uppercase(),
-                            color = AppleColors.SystemBlue,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.8.sp,
-                        )
-                        Text(
-                            text = nowPlaying.title,
-                            color = AppleColors.LabelPrimary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                        if (nowPlaying.artist.isNotBlank()) {
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = nowPlaying.artist,
-                                color = AppleColors.LabelSecondary,
-                                fontSize = 13.sp,
+                                text = nowPlaying.appName.uppercase(),
+                                color = AppleColors.SystemBlue,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                letterSpacing = 0.8.sp,
+                            )
+                            Text(
+                                text = nowPlaying.title,
+                                color = AppleColors.LabelPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.SemiBold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis,
                             )
+                            if (nowPlaying.artist.isNotBlank()) {
+                                Text(
+                                    text = nowPlaying.artist,
+                                    color = AppleColors.LabelSecondary,
+                                    fontSize = 13.sp,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            IconButton(onClick = onMediaPrev, modifier = Modifier.size(34.dp)) {
+                                Icon(ZeroDbIcons.SkipPrevious, contentDescription = "Prev", tint = AppleColors.LabelSecondary, modifier = Modifier.size(18.dp))
+                            }
+                            IconButton(onClick = onMediaPlayPause, modifier = Modifier.size(38.dp)) {
+                                Icon(
+                                    imageVector = if (nowPlaying.isPlaying) ZeroDbIcons.Pause else ZeroDbIcons.Play,
+                                    contentDescription = "Play/Pause",
+                                    tint = AppleColors.LabelPrimary,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                            IconButton(onClick = onMediaNext, modifier = Modifier.size(34.dp)) {
+                                Icon(ZeroDbIcons.SkipNext, contentDescription = "Next", tint = AppleColors.LabelSecondary, modifier = Modifier.size(18.dp))
+                            }
                         }
                     }
 
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        IconButton(onClick = onMediaPrev, modifier = Modifier.size(34.dp)) {
-                            Icon(ZeroDbIcons.SkipPrevious, contentDescription = "Prev", tint = AppleColors.LabelSecondary, modifier = Modifier.size(18.dp))
-                        }
-                        IconButton(onClick = onMediaPlayPause, modifier = Modifier.size(38.dp)) {
-                            Icon(
-                                imageVector = if (nowPlaying.isPlaying) ZeroDbIcons.Pause else ZeroDbIcons.Play,
-                                contentDescription = "Play/Pause",
-                                tint = AppleColors.LabelPrimary,
-                                modifier = Modifier.size(22.dp),
-                            )
-                        }
-                        IconButton(onClick = onMediaNext, modifier = Modifier.size(34.dp)) {
-                            Icon(ZeroDbIcons.SkipNext, contentDescription = "Next", tint = AppleColors.LabelSecondary, modifier = Modifier.size(18.dp))
+                    // Live thin progress bar & tabular timestamps
+                    if (nowPlaying.durationMs > 0L) {
+                        val frac = (livePosMs.toFloat() / nowPlaying.durationMs.toFloat()).coerceIn(0f, 1f)
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(start = 14.dp, end = 14.dp, bottom = 10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(2.5.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(Color.White.copy(alpha = 0.12f)),
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth(frac)
+                                        .height(2.5.dp)
+                                        .background(AppleColors.SystemBlue),
+                                )
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = formatDurationMs(livePosMs),
+                                    style = TabularNumberStyle.copy(fontSize = 10.sp, color = AppleColors.LabelTertiary),
+                                )
+                                Text(
+                                    text = formatDurationMs(nowPlaying.durationMs),
+                                    style = TabularNumberStyle.copy(fontSize = 10.sp, color = AppleColors.LabelTertiary),
+                                )
+                            }
                         }
                     }
                 }
@@ -329,4 +402,9 @@ fun SoundScreen(
             },
         )
     }
+}
+
+private fun formatDurationMs(ms: Long): String {
+    val totalSec = (ms / 1000L).toInt().coerceAtLeast(0)
+    return "%d:%02d".format(totalSec / 60, totalSec % 60)
 }

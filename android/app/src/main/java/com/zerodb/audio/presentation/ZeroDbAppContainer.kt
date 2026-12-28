@@ -11,6 +11,8 @@ import com.zerodb.audio.domain.port.MediaObserverPort
 import com.zerodb.audio.domain.port.PeqPresetStorePort
 import com.zerodb.audio.domain.port.SystemEqPort
 import com.zerodb.audio.domain.port.UsbDacPort
+import com.zerodb.audio.widget.ZeroDbGlanceWidget
+import com.zerodb.audio.widget.ZeroDbWidgetStateStore
 
 /**
  * Application-scoped manual Dependency Injection container.
@@ -31,6 +33,10 @@ class ZeroDbAppContainer(appContext: Context) {
                 usbDac = usbDac,
                 presetStore = presetStore,
                 mediaObserver = mediaObserver,
+                onSyncWidget = { appName, title, artist, profile, dacUnlocked ->
+                    ZeroDbWidgetStateStore.save(context, appName, title, artist, profile, dacUnlocked)
+                    ZeroDbGlanceWidget.refreshAll(context)
+                },
             ) as T
         }
     }

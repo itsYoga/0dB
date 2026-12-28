@@ -1,9 +1,11 @@
 package com.zerodb.audio.presentation
 
 import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.palette.graphics.Palette
 import com.zerodb.audio.data.audio.AndroidSystemEqAdapter
 import com.zerodb.audio.data.preset.AndroidPeqPresetStore
 import com.zerodb.audio.domain.model.SavedPeqPreset
@@ -14,67 +16,123 @@ import com.zerodb.audio.domain.port.UsbDacPort
 import com.zerodb.audio.ui.peq.PeqBandUi
 import com.zerodb.audio.ui.peq.PeqFilterKind
 import com.zerodb.audio.ui.peq.PeqMath
+import com.zerodb.audio.ui.theme.AppleColors
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /**
  * Clean Architecture ViewModel — strictly depends on pure Kotlin domain ports (DIP).
- * Orchestrates live Spotify/Tidal/Apple Music Now Playing, system-wide PEQ, universal profiles,
- * and safe USB-C DAC 0 dB unlocking with automatic kernel driver re-attach.
+ * Uses 0ms event-driven MediaSession callbacks, Palette ambient extraction, and Glance widget sync.
  */
 class ZeroDbViewModel(
     private val systemEq: SystemEqPort,
     private val usbDac: UsbDacPort,
     private val presetStore: PeqPresetStorePort,
     private val mediaObserver: MediaObserverPort,
+    private val onSyncWidget: suspend (
+        appName: String,
+        title: String,
+        artist: String,
+        profile: String,
+        dacUnlocked: Boolean,
+    ) -> Unit = { _, _, _, _, _ -> },
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ZeroDbUiState())
     val uiState: StateFlow<ZeroDbUiState> = _uiState.asStateFlow()
 
-    private var lastTrackKey: String? = null
+    private var lastArtKey: String? = null
     private var cachedArtBitmap: androidx.compose.ui.graphics.ImageBitmap? = null
+    private var cachedAmbientTint: Color = AppleColors.SecondarySurface
 
     init {
         restorePreferences()
         refreshConnectedUsbDac()
-        startMediaSessionObserverLoop()
+        observeExternalMedia()
     }
 
-    private fun startMediaSessionObserverLoop() {
+    fun onAppResumed() {
+        val hasAccess = mediaObserver.hasNotificationAccess()
+        _uiState.update { it.copy(hasNotificationAccess = hasAccess) }
+        mediaObserver.refreshNow()
+        refreshConnectedUsbDac()
+    }
+
+    private fun observeExternalMedia() {
         viewModelScope.launch(Dispatchers.IO) {
-            while (true) {
+            mediaObserver.observeActiveTrack().collectLatest { track ->
                 val hasAccess = mediaObserver.hasNotificationAccess()
-                val live = if (hasAccess) mediaObserver.pollActiveStreamingTrack() else null
-                val mapped = live?.let { track ->
-                    val key = "${track.appName}|${track.title}|${track.artist}"
-                    if (key != lastTrackKey) {
-                        lastTrackKey = key
-                        cachedArtBitmap = track.artworkBytes?.let { bytes ->
-                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
-                        }
+                val mapped = track?.let { t ->
+                    val artKey = "${t.appName}|${t.title}|${t.artist}|${t.artworkBytes?.size ?: 0}"
+                    if (artKey != lastArtKey) {
+                        lastArtKey = artKey
+                        val (bmp, tint) = decodeArtworkAndPalette(t.artworkBytes)
+                        cachedArtBitmap = bmp
+                        cachedAmbientTint = tint
                     }
                     NowPlayingUi(
-                        appName = track.appName,
-                        title = track.title,
-                        artist = track.artist,
-                        isPlaying = track.isPlaying,
+                        appName = t.appName,
+                        title = t.title,
+                        artist = t.artist,
+                        isPlaying = t.isPlaying,
+                        positionMs = t.positionMs,
+                        durationMs = t.durationMs,
+                        positionUpdatedAtElapsedMs = t.positionUpdatedAtElapsedMs,
+                        playbackSpeed = t.playbackSpeed,
                         artwork = cachedArtBitmap,
+                        ambientTint = cachedAmbientTint,
                     )
                 }
+
                 _uiState.update {
                     it.copy(
                         hasNotificationAccess = hasAccess,
                         nowPlaying = mapped,
                     )
                 }
-                delay(1000L)
+                syncHomeScreenWidget()
             }
+        }
+    }
+
+    private fun decodeArtworkAndPalette(bytes: ByteArray?): Pair<androidx.compose.ui.graphics.ImageBitmap?, Color> {
+        if (bytes == null) return null to AppleColors.SecondarySurface
+        val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+            ?: return null to AppleColors.SecondarySurface
+
+        val palette = Palette.from(bmp).generate()
+        val rawInt = palette.getDarkVibrantColor(
+            palette.getDarkMutedColor(
+                palette.getDominantColor(0xFF16181D.toInt()),
+            ),
+        )
+        val raw = Color(rawInt)
+        // Subtle, refined Apple Music style dark ambient blend over #16181D
+        val blended = Color(
+            red = (raw.red * 0.28f + 0.086f).coerceIn(0f, 1f),
+            green = (raw.green * 0.28f + 0.094f).coerceIn(0f, 1f),
+            blue = (raw.blue * 0.28f + 0.114f).coerceIn(0f, 1f),
+            alpha = 1f,
+        )
+        return bmp.asImageBitmap() to blended
+    }
+
+    private fun syncHomeScreenWidget() {
+        val s = _uiState.value
+        val np = s.nowPlaying
+        viewModelScope.launch(Dispatchers.IO) {
+            onSyncWidget(
+                np?.appName ?: "0dB",
+                np?.title ?: "No Active Playback",
+                np?.artist ?: "Open Spotify or TIDAL",
+                s.activeProfileName,
+                s.dacUnlockedZeroDb,
+            )
         }
     }
 
@@ -99,6 +157,7 @@ class ZeroDbViewModel(
 
         _uiState.update {
             it.copy(
+                hasNotificationAccess = mediaObserver.hasNotificationAccess(),
                 peqEnabled = snap.peqEnabled,
                 globalMixEnabled = snap.globalMixEnabled,
                 digitalCeilingDb = snap.digitalCeilingDb,
@@ -151,7 +210,7 @@ class ZeroDbViewModel(
     }
 
     // =========================================================================
-    // USB-C DAC Hardware Gain Unlock (0 dB + Kernel Driver Restore)
+    // USB-C DAC Hardware Gain Unlock
     // =========================================================================
 
     fun refreshConnectedUsbDac() {
@@ -160,7 +219,7 @@ class ZeroDbViewModel(
             if (dev != null) {
                 s.copy(
                     usbDeviceName = dev.name,
-                    usbStatusDetail = "Connected · Ready to unlock hardware gain to 0 dB",
+                    usbStatusDetail = if (s.dacUnlockedZeroDb) s.usbStatusDetail else "Connected · Ready to unlock hardware gain to 0 dB",
                 )
             } else {
                 s.copy(
@@ -170,6 +229,7 @@ class ZeroDbViewModel(
                 )
             }
         }
+        syncHomeScreenWidget()
     }
 
     fun onUsbDetached() {
@@ -180,6 +240,7 @@ class ZeroDbViewModel(
                 usbStatusDetail = "USB DAC disconnected",
             )
         }
+        syncHomeScreenWidget()
     }
 
     fun onUsbPermissionResult(granted: Boolean) {
@@ -215,6 +276,7 @@ class ZeroDbViewModel(
                 usbStatusDetail = "${outcome.message}$guardNote",
             )
         }
+        syncHomeScreenWidget()
     }
 
     // =========================================================================
@@ -263,6 +325,7 @@ class ZeroDbViewModel(
         }
         pushEqToSystem(parsed)
         persistState()
+        syncHomeScreenWidget()
     }
 
     fun saveCurrentAsCustomPreset(name: String) {
@@ -286,6 +349,7 @@ class ZeroDbViewModel(
             )
         }
         persistState()
+        syncHomeScreenWidget()
     }
 
     fun deleteCustomPreset(id: String) {
@@ -305,6 +369,7 @@ class ZeroDbViewModel(
             )
         }
         pushEqToSystem(parsed)
+        syncHomeScreenWidget()
     }
 
     private fun pushEqToSystem(bands: List<PeqBandUi>) {
