@@ -1,5 +1,6 @@
 package com.zerodb.audio.presentation
 
+import androidx.compose.ui.graphics.ImageBitmap
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.ui.peq.PeqBandUi
@@ -10,11 +11,23 @@ enum class AppTab {
     PROFILES,
 }
 
+data class NowPlayingUi(
+    val appName: String,
+    val title: String,
+    val artist: String,
+    val isPlaying: Boolean,
+    val artwork: ImageBitmap?,
+)
+
 /**
  * Single immutable UI state tree (UDF) for 0dB Streaming Companion.
  */
 data class ZeroDbUiState(
     val activeTab: AppTab = AppTab.SOUND,
+
+    // Live Streaming Now Playing (Spotify / TIDAL / Apple Music)
+    val hasNotificationAccess: Boolean = false,
+    val nowPlaying: NowPlayingUi? = null,
 
     // System-Wide PEQ (Spotify / Tidal / Apple Music)
     val peqEnabled: Boolean = true,

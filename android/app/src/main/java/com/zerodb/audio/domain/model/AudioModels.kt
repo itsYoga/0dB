@@ -25,6 +25,14 @@ data class SystemEqStatus(
     val detailText: String,
 )
 
+data class ExternalNowPlaying(
+    val appName: String,
+    val title: String,
+    val artist: String,
+    val isPlaying: Boolean,
+    val artworkBytes: ByteArray?,
+)
+
 data class SavedPeqPreset(
     val id: String,
     val name: String,

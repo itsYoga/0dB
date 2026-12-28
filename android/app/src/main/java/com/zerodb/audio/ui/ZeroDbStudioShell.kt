@@ -44,6 +44,7 @@ fun ZeroDbStudioShell(
     state: ZeroDbUiState,
     viewModel: ZeroDbViewModel,
     onRequestDacUnlock: () -> Unit,
+    onOpenNotificationAccessSettings: () -> Unit,
 ) {
     Scaffold(
         containerColor = AppleColors.SystemBackground,
@@ -62,6 +63,8 @@ fun ZeroDbStudioShell(
         ) {
             when (state.activeTab) {
                 AppTab.SOUND -> SoundScreen(
+                    hasNotificationAccess = state.hasNotificationAccess,
+                    nowPlaying = state.nowPlaying,
                     peqEnabled = state.peqEnabled,
                     globalMixEnabled = state.globalMixEnabled,
                     activeProfileName = state.activeProfileName,
@@ -71,6 +74,10 @@ fun ZeroDbStudioShell(
                     usbStatusDetail = state.usbStatusDetail,
                     dacUnlockedZeroDb = state.dacUnlockedZeroDb,
                     digitalCeilingDb = state.digitalCeilingDb,
+                    onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
+                    onMediaPlayPause = viewModel::sendMediaPlayPause,
+                    onMediaNext = viewModel::sendMediaNext,
+                    onMediaPrev = viewModel::sendMediaPrevious,
                     onTogglePeqEnabled = viewModel::setPeqEnabled,
                     onToggleGlobalMix = viewModel::setGlobalMixEnabled,
                     onOpenProfiles = { viewModel.selectTab(AppTab.PROFILES) },

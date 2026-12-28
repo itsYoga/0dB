@@ -2,6 +2,7 @@ package com.zerodb.audio.domain.port
 
 import com.zerodb.audio.domain.model.DacDeviceInfo
 import com.zerodb.audio.domain.model.DacUnlockOutcome
+import com.zerodb.audio.domain.model.ExternalNowPlaying
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.domain.model.UserPreferencesSnapshot
@@ -41,4 +42,12 @@ interface PeqPresetStorePort {
     )
     fun saveCustomPreset(preset: SavedPeqPreset)
     fun deleteCustomPreset(id: String)
+}
+
+interface MediaObserverPort {
+    fun hasNotificationAccess(): Boolean
+    fun pollActiveStreamingTrack(): ExternalNowPlaying?
+    fun sendPlayPause()
+    fun sendNext()
+    fun sendPrevious()
 }

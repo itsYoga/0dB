@@ -56,4 +56,10 @@ object ZeroDbNative {
      * so Spotify / Tidal / system audio resumes immediately after 0 dB register unlock.
      */
     external fun nativeReattachKernelDriver(fd: Int, interfaceNumber: Int): Int
+
+    /**
+     * Fallback Linux `USBDEVFS_RESET` (ioctl 21780) to force `snd-usb-audio` re-binding
+     * if `USBDEVFS_CONNECT` returns an error on strict OEM kernels.
+     */
+    external fun nativeResetUsbDevice(fd: Int): Int
 }

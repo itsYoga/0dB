@@ -132,16 +132,26 @@ class UsbDacVolumeController(private val context: Context) {
             }
             claimedInterfaces.clear()
 
-            // Re-attach Linux `snd-usb-audio` driver to AudioControl IF#0 (which automatically claims IF#1 & IF#2)
-            val rebindRc = if (ZeroDbNative.isLoaded) {
-                ZeroDbNative.nativeReattachKernelDriver(connection.fileDescriptor, acInterfaceId)
-            } else {
-                -99
+            // Re-attach Linux `snd-usb-audio` driver to AudioControl IF#0;
+            // if USBDEVFS_CONNECT fails on strict OEM kernels, fall back to USBDEVFS_RESET (ioctl 21780)
+            var driverStatus = "native unavailable"
+            if (ZeroDbNative.isLoaded) {
+                val fd = connection.fileDescriptor
+                val connectRc = ZeroDbNative.nativeReattachKernelDriver(fd, acInterfaceId)
+                if (connectRc >= 0) {
+                    driverStatus = "audio driver restored"
+                } else {
+                    val resetRc = ZeroDbNative.nativeResetUsbDevice(fd)
+                    driverStatus = if (resetRc >= 0) {
+                        "audio driver restored via USB reset (connect err=$connectRc)"
+                    } else {
+                        "rebind err=$connectRc, reset err=$resetRc"
+                    }
+                }
             }
 
             if (wrote) {
                 val finalDb = (verifiedRaw ?: targetRaw) / 256.0f
-                val driverStatus = if (rebindRc >= 0) "driver restored" else "rebind rc=$rebindRc"
                 UnlockResult(
                     success = true,
                     appliedDb = finalDb,

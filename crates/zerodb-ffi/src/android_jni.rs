@@ -206,7 +206,7 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeGetClipped
 }
 
 // ============================================================================
-// Linux usbfs Kernel Driver Re-Attach (`USBDEVFS_CONNECT`)
+// Linux usbfs Kernel Driver Re-Attach (`USBDEVFS_CONNECT`) & Fallback Reset
 // Fixes silent Spotify/Tidal audio after Android `claimInterface(iface, true)`
 // detaches `snd-usb-audio` to write 0 dB to USB DAC Feature Units.
 // ============================================================================
@@ -219,12 +219,13 @@ struct UsbDevFsIoctl {
 }
 
 extern "C" {
-    fn ioctl(fd: i32, request: usize, ...) -> i32;
+    // Android Bionic ioctl signature: int ioctl(int fd, int request, ...)
+    fn ioctl(fd: i32, request: i32, ...) -> i32;
 }
 
 /// Calls Linux `USBDEVFS_IOCTL` with `USBDEVFS_CONNECT` (`_IO('U', 23) = 0x5517`)
-/// to immediately re-bind Android's `snd-usb-audio` kernel driver after `releaseInterface()`.
-/// Returns `0` on success, negative errno/status on failure.
+/// to re-bind Android's `snd-usb-audio` kernel driver after `releaseInterface()`.
+/// Returns `>= 0` on success, or `-errno` on failure.
 #[no_mangle]
 pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeReattachKernelDriver(
     _env: JNIEnv,
@@ -233,13 +234,15 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeReattachKe
     interface_number: jint,
 ) -> jint {
     if fd < 0 || interface_number < 0 {
-        return -1;
+        return -22; // -EINVAL
     }
     // _IOWR('U', 18, struct usbdevfs_ioctl)
-    const USBDEVFS_IOCTL: usize =
-        (3usize << 30) | (std::mem::size_of::<UsbDevFsIoctl>() << 16) | (0x55usize << 8) | 18usize;
+    const USBDEVFS_IOCTL: i32 = ((3u32 << 30)
+        | ((std::mem::size_of::<UsbDevFsIoctl>() as u32) << 16)
+        | (0x55u32 << 8)
+        | 18u32) as i32;
     // _IO('U', 23)
-    const USBDEVFS_CONNECT: i32 = (0x55 << 8) | 23;
+    const USBDEVFS_CONNECT: i32 = ((0x55u32 << 8) | 23u32) as i32;
 
     let mut cmd = UsbDevFsIoctl {
         ifno: interface_number,
@@ -247,5 +250,32 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeReattachKe
         data: std::ptr::null_mut(),
     };
 
-    unsafe { ioctl(fd, USBDEVFS_IOCTL, &mut cmd as *mut UsbDevFsIoctl) }
+    let rc = unsafe { ioctl(fd, USBDEVFS_IOCTL, &mut cmd as *mut UsbDevFsIoctl) };
+    if rc >= 0 {
+        rc
+    } else {
+        -std::io::Error::last_os_error().raw_os_error().unwrap_or(1)
+    }
+}
+
+/// Calls Linux `USBDEVFS_RESET` (`_IO('U', 20) = 0x5514 = 21780`) as a fallback
+/// when `USBDEVFS_CONNECT` is blocked or returns an error, forcing Linux USB core
+/// to re-bind `snd-usb-audio` across Interfaces 0, 1, and 2.
+/// Returns `0` on success, or `-errno` on failure.
+#[no_mangle]
+pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeResetUsbDevice(
+    _env: JNIEnv,
+    _class: JClass,
+    fd: jint,
+) -> jint {
+    if fd < 0 {
+        return -22; // -EINVAL
+    }
+    const USBDEVFS_RESET: i32 = ((0x55u32 << 8) | 20u32) as i32; // 21780
+    let rc = unsafe { ioctl(fd, USBDEVFS_RESET, 0usize) };
+    if rc >= 0 {
+        0
+    } else {
+        -std::io::Error::last_os_error().raw_os_error().unwrap_or(1)
+    }
 }

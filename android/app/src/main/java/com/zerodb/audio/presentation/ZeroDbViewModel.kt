@@ -1,38 +1,86 @@
 package com.zerodb.audio.presentation
 
+import android.graphics.BitmapFactory
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
 import com.zerodb.audio.data.audio.AndroidSystemEqAdapter
 import com.zerodb.audio.data.preset.AndroidPeqPresetStore
 import com.zerodb.audio.domain.model.SavedPeqPreset
+import com.zerodb.audio.domain.port.MediaObserverPort
 import com.zerodb.audio.domain.port.PeqPresetStorePort
 import com.zerodb.audio.domain.port.SystemEqPort
 import com.zerodb.audio.domain.port.UsbDacPort
 import com.zerodb.audio.ui.peq.PeqBandUi
 import com.zerodb.audio.ui.peq.PeqFilterKind
 import com.zerodb.audio.ui.peq.PeqMath
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 
 /**
  * Clean Architecture ViewModel — strictly depends on pure Kotlin domain ports (DIP).
- * Orchestrates live Spotify/Tidal/Apple Music system-wide PEQ, universal profiles,
+ * Orchestrates live Spotify/Tidal/Apple Music Now Playing, system-wide PEQ, universal profiles,
  * and safe USB-C DAC 0 dB unlocking with automatic kernel driver re-attach.
  */
 class ZeroDbViewModel(
     private val systemEq: SystemEqPort,
     private val usbDac: UsbDacPort,
     private val presetStore: PeqPresetStorePort,
+    private val mediaObserver: MediaObserverPort,
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(ZeroDbUiState())
     val uiState: StateFlow<ZeroDbUiState> = _uiState.asStateFlow()
 
+    private var lastTrackKey: String? = null
+    private var cachedArtBitmap: androidx.compose.ui.graphics.ImageBitmap? = null
+
     init {
         restorePreferences()
         refreshConnectedUsbDac()
+        startMediaSessionObserverLoop()
     }
+
+    private fun startMediaSessionObserverLoop() {
+        viewModelScope.launch(Dispatchers.IO) {
+            while (true) {
+                val hasAccess = mediaObserver.hasNotificationAccess()
+                val live = if (hasAccess) mediaObserver.pollActiveStreamingTrack() else null
+                val mapped = live?.let { track ->
+                    val key = "${track.appName}|${track.title}|${track.artist}"
+                    if (key != lastTrackKey) {
+                        lastTrackKey = key
+                        cachedArtBitmap = track.artworkBytes?.let { bytes ->
+                            BitmapFactory.decodeByteArray(bytes, 0, bytes.size)?.asImageBitmap()
+                        }
+                    }
+                    NowPlayingUi(
+                        appName = track.appName,
+                        title = track.title,
+                        artist = track.artist,
+                        isPlaying = track.isPlaying,
+                        artwork = cachedArtBitmap,
+                    )
+                }
+                _uiState.update {
+                    it.copy(
+                        hasNotificationAccess = hasAccess,
+                        nowPlaying = mapped,
+                    )
+                }
+                delay(1000L)
+            }
+        }
+    }
+
+    fun sendMediaPlayPause() = mediaObserver.sendPlayPause()
+    fun sendMediaNext() = mediaObserver.sendNext()
+    fun sendMediaPrevious() = mediaObserver.sendPrevious()
 
     private fun restorePreferences() {
         val snap = presetStore.loadPreferences()

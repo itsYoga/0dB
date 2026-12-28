@@ -33,5 +33,16 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Used strictly to read active MediaSession (Spotify / TIDAL track & artwork) -->
+        <service
+            android:name=".data.media.ZeroDbNotificationListener"
+            android:exported="true"
+            android:label="0dB Now Playing"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
     </application>
 </manifest>

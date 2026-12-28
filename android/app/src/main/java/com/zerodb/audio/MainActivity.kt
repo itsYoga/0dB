@@ -10,6 +10,7 @@ import android.graphics.Color
 import android.hardware.usb.UsbManager
 import android.media.audiofx.AudioEffect
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -91,6 +92,9 @@ class MainActivity : ComponentActivity() {
                 ZeroDbStudioShell(
                     state = uiState,
                     viewModel = viewModel,
+                    onOpenNotificationAccessSettings = {
+                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                    },
                     onRequestDacUnlock = {
                         val hasPerm = ContextCompat.checkSelfPermission(
                             this,

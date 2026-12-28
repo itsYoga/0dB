@@ -1,5 +1,6 @@
 package com.zerodb.audio.ui.screens
 
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -11,21 +12,32 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zerodb.audio.domain.model.SystemEqStatus
+import com.zerodb.audio.presentation.NowPlayingUi
 import com.zerodb.audio.ui.components.AppleGroupedCard
 import com.zerodb.audio.ui.components.AppleInsetDivider
 import com.zerodb.audio.ui.components.AppleRow
@@ -37,11 +49,13 @@ import com.zerodb.audio.ui.icons.ZeroDbIcons
 import com.zerodb.audio.ui.theme.AppleColors
 
 /**
- * Primary Dashboard — Apple Settings / AirPods Pro minimal dark aesthetic.
- * Controls live Spotify / Tidal / Apple Music system-wide PEQ + USB-C DAC 0 dB unlock.
+ * Primary Dashboard — Refined Obsidian + Studio Amber palette with strict Apple HIG 16dp geometry.
+ * Displays live Spotify / TIDAL / Apple Music Now Playing, system-wide PEQ, and USB-C DAC 0 dB unlock.
  */
 @Composable
 fun SoundScreen(
+    hasNotificationAccess: Boolean,
+    nowPlaying: NowPlayingUi?,
     peqEnabled: Boolean,
     globalMixEnabled: Boolean,
     activeProfileName: String,
@@ -51,6 +65,10 @@ fun SoundScreen(
     usbStatusDetail: String,
     dacUnlockedZeroDb: Boolean,
     digitalCeilingDb: Double,
+    onOpenNotificationAccessSettings: () -> Unit,
+    onMediaPlayPause: () -> Unit,
+    onMediaNext: () -> Unit,
+    onMediaPrev: () -> Unit,
     onTogglePeqEnabled: (Boolean) -> Unit,
     onToggleGlobalMix: (Boolean) -> Unit,
     onOpenProfiles: () -> Unit,
@@ -59,6 +77,8 @@ fun SoundScreen(
     onRescanUsb: () -> Unit,
     onSelectCeilingDb: (Double) -> Unit,
 ) {
+    var showDisclosureDialog by remember { mutableStateOf(false) }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -66,12 +86,108 @@ fun SoundScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        // Apple Large Title
         Text(
             text = "0dB",
             style = MaterialTheme.typography.displaySmall,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 18.dp),
+            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 16.dp),
         )
+
+        // 0. Live Streaming Now Playing Card (Spotify / TIDAL / Apple Music)
+        AppleSectionHeader("Now Playing")
+        AppleGroupedCard {
+            if (!hasNotificationAccess) {
+                AppleRow(
+                    title = "Connect Spotify / TIDAL Display",
+                    subtitle = "Show active song, album art, and playback controls here",
+                    titleColor = AppleColors.SystemBlue,
+                    onClick = { showDisclosureDialog = true },
+                )
+            } else if (nowPlaying == null) {
+                AppleRow(
+                    title = "No Active Playback",
+                    subtitle = "Start playing on Spotify, TIDAL, or Apple Music",
+                )
+            } else {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(54.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(AppleColors.TertiaryFill),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        if (nowPlaying.artwork != null) {
+                            Image(
+                                bitmap = nowPlaying.artwork,
+                                contentDescription = "Album Art",
+                                contentScale = ContentScale.Crop,
+                                modifier = Modifier.fillMaxSize(),
+                            )
+                        } else {
+                            Icon(
+                                imageVector = ZeroDbIcons.Library,
+                                contentDescription = null,
+                                tint = AppleColors.LabelSecondary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(12.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = nowPlaying.appName.uppercase(),
+                            color = AppleColors.SystemBlue,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.8.sp,
+                        )
+                        Text(
+                            text = nowPlaying.title,
+                            color = AppleColors.LabelPrimary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        if (nowPlaying.artist.isNotBlank()) {
+                            Text(
+                                text = nowPlaying.artist,
+                                color = AppleColors.LabelSecondary,
+                                fontSize = 13.sp,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onMediaPrev, modifier = Modifier.size(34.dp)) {
+                            Icon(ZeroDbIcons.SkipPrevious, contentDescription = "Prev", tint = AppleColors.LabelSecondary, modifier = Modifier.size(18.dp))
+                        }
+                        IconButton(onClick = onMediaPlayPause, modifier = Modifier.size(38.dp)) {
+                            Icon(
+                                imageVector = if (nowPlaying.isPlaying) ZeroDbIcons.Pause else ZeroDbIcons.Play,
+                                contentDescription = "Play/Pause",
+                                tint = AppleColors.LabelPrimary,
+                                modifier = Modifier.size(22.dp),
+                            )
+                        }
+                        IconButton(onClick = onMediaNext, modifier = Modifier.size(34.dp)) {
+                            Icon(ZeroDbIcons.SkipNext, contentDescription = "Next", tint = AppleColors.LabelSecondary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+                }
+            }
+        }
+
+        Spacer(Modifier.height(22.dp))
 
         // 1. Streaming Audio & PEQ Section
         AppleSectionHeader("Audio Engine")
@@ -102,7 +218,7 @@ fun SoundScreen(
         }
         AppleSectionFooter("Works seamlessly with Spotify, TIDAL, Apple Music, and YouTube Music.")
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(22.dp))
 
         // 2. USB-C DAC Hardware Gain Section
         Row(
@@ -143,7 +259,7 @@ fun SoundScreen(
         }
         AppleSectionFooter("Unlocks UAC hardware attenuation to 0 dB and automatically restores the Android USB audio driver so streaming playback continues uninterrupted.")
 
-        Spacer(Modifier.height(24.dp))
+        Spacer(Modifier.height(22.dp))
 
         // 3. Hearing Protection (Anti-Blast) Section
         AppleSectionHeader("Hearing Protection")
@@ -164,7 +280,7 @@ fun SoundScreen(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Output Limiter Ceiling", color = AppleColors.LabelPrimary, fontSize = 15.sp, fontWeight = FontWeight.Normal)
+                    Text("Output Limiter Ceiling", color = AppleColors.LabelPrimary, fontSize = 15.sp)
                     Text(
                         text = if (digitalCeilingDb == 0.0) "Off" else "${digitalCeilingDb.toInt()} dB",
                         color = AppleColors.LabelSecondary,
@@ -184,5 +300,33 @@ fun SoundScreen(
         AppleSectionFooter("Recommended -6 dB for high-sensitivity in-ear monitors on 1.0 Vrms USB-C adapters.")
 
         Spacer(Modifier.height(24.dp))
+    }
+
+    // Play Store Compliant Prominent Disclosure before redirecting to Notification Access Settings
+    if (showDisclosureDialog) {
+        AlertDialog(
+            onDismissRequest = { showDisclosureDialog = false },
+            containerColor = AppleColors.SecondarySurface,
+            shape = RoundedCornerShape(16.dp),
+            title = { Text("Now Playing Media Access", style = MaterialTheme.typography.titleMedium) },
+            text = {
+                Text(
+                    "0dB uses Android Notification Access strictly to read active MediaSession metadata (track title, artist, album art) from Spotify, TIDAL, and other music apps so you can view and control playback here. 0dB never reads messages or transmits any data.",
+                    color = AppleColors.LabelSecondary,
+                    fontSize = 14.sp,
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    showDisclosureDialog = false
+                    onOpenNotificationAccessSettings()
+                }) { Text("Open Settings", color = AppleColors.SystemBlue, fontWeight = FontWeight.SemiBold) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDisclosureDialog = false }) {
+                    Text("Cancel", color = AppleColors.LabelSecondary)
+                }
+            },
+        )
     }
 }
