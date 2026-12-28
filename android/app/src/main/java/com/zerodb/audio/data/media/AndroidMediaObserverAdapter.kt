@@ -1,12 +1,17 @@
 package com.zerodb.audio.data.media
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
 import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Icon
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.provider.Settings
 import android.service.notification.NotificationListenerService
 import com.zerodb.audio.domain.model.ExternalNowPlaying
@@ -14,11 +19,62 @@ import com.zerodb.audio.domain.port.MediaObserverPort
 import java.io.ByteArrayOutputStream
 
 /**
- * Minimal NotificationListenerService used ONLY to authorize `MediaSessionManager.getActiveSessions()`
- * so 0dB can display currently playing Spotify / TIDAL / Apple Music tracks & controls.
- * Never reads, stores, or transmits regular notifications.
+ * Minimal NotificationListenerService used strictly to authorize `MediaSessionManager.getActiveSessions()`
+ * and extract media notification `EXTRA_LARGE_ICON` artwork fallback on Android 14/15/16
+ * (keeping 0dB 100% offline with zero INTERNET permission).
  */
-class ZeroDbNotificationListener : NotificationListenerService()
+class ZeroDbNotificationListener : NotificationListenerService() {
+    companion object {
+        @Volatile
+        var instance: ZeroDbNotificationListener? = null
+            private set
+    }
+
+    override fun onListenerConnected() {
+        super.onListenerConnected()
+        instance = this
+    }
+
+    override fun onListenerDisconnected() {
+        super.onListenerDisconnected()
+        instance = null
+    }
+
+    fun findLargeIconBitmap(targetPackage: String): Bitmap? {
+        val active = try {
+            activeNotifications ?: return null
+        } catch (_: Exception) {
+            return null
+        }
+        val match = active.firstOrNull { it.packageName == targetPackage } ?: return null
+        val extras = match.notification.extras ?: return null
+
+        val largeIcon: Icon? = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            extras.getParcelable(Notification.EXTRA_LARGE_ICON, Icon::class.java)
+                ?: match.notification.getLargeIcon()
+        } else {
+            @Suppress("DEPRECATION")
+            match.notification.getLargeIcon()
+        }
+
+        if (largeIcon != null) {
+            val drawable = largeIcon.loadDrawable(this) ?: return null
+            if (drawable is BitmapDrawable && drawable.bitmap != null) {
+                return drawable.bitmap
+            }
+            val w = drawable.intrinsicWidth.coerceAtLeast(128)
+            val h = drawable.intrinsicHeight.coerceAtLeast(128)
+            val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            val canvas = Canvas(bmp)
+            drawable.setBounds(0, 0, w, h)
+            drawable.draw(canvas)
+            return bmp
+        }
+
+        @Suppress("DEPRECATION")
+        return extras.getParcelable(Notification.EXTRA_LARGE_ICON) as? Bitmap
+    }
+}
 
 class AndroidMediaObserverAdapter(private val appContext: Context) : MediaObserverPort {
 
@@ -58,8 +114,11 @@ class AndroidMediaObserverAdapter(private val appContext: Context) : MediaObserv
             ?: ""
         val isPlaying = controller.playbackState?.state == PlaybackState.STATE_PLAYING
 
+        // Tier 1: MediaMetadata Bitmap; Tier 2: Notification EXTRA_LARGE_ICON (Android 15/16 offline fallback)
         val bmp = meta.getBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART)
             ?: meta.getBitmap(MediaMetadata.METADATA_KEY_ART)
+            ?: ZeroDbNotificationListener.instance?.findLargeIconBitmap(controller.packageName)
+
         val artBytes = bmp?.let { b ->
             ByteArrayOutputStream().use { out ->
                 b.compress(Bitmap.CompressFormat.JPEG, 85, out)

@@ -52,14 +52,14 @@ object ZeroDbNative {
     external fun nativeGetClippedSamples(handle: Long): Long
 
     /**
-     * Re-attaches Linux kernel `snd-usb-audio` driver via `USBDEVFS_CONNECT` ioctl
-     * so Spotify / Tidal / system audio resumes immediately after 0 dB register unlock.
+     * Pure-Rust Linux `usbfs` USB DAC 0 dB unlock:
+     * detach all audio interfaces -> claim AudioControl ONLY -> SET_CUR 0x0000 -> release -> USBDEVFS_CONNECT.
+     * Never calls USBDEVFS_RESET so Android does not drop the USB DAC off the bus.
      */
-    external fun nativeReattachKernelDriver(fd: Int, interfaceNumber: Int): Int
-
-    /**
-     * Fallback Linux `USBDEVFS_RESET` (ioctl 21780) to force `snd-usb-audio` re-binding
-     * if `USBDEVFS_CONNECT` returns an error on strict OEM kernels.
-     */
-    external fun nativeResetUsbDevice(fd: Int): Int
+    external fun nativeUnlockUsbDacZeroDb(
+        fd: Int,
+        acInterface: Int,
+        featureUnitId: Int,
+        audioInterfaces: IntArray,
+    ): String
 }

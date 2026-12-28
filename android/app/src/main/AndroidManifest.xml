@@ -16,6 +16,15 @@
         android:name="android.hardware.usb.host"
         android:required="false" />
 
+    <!-- Android 11-16 Package Visibility for reading active Spotify / TIDAL / Apple Music MediaSessions -->
+    <queries>
+        <package android:name="com.spotify.music" />
+        <package android:name="com.aspiro.tidal" />
+        <package android:name="com.apple.android.music" />
+        <package android:name="com.google.android.apps.youtube.music" />
+        <package android:name="com.qobuz.music" />
+    </queries>
+
     <application
         android:name=".ZeroDbApplication"
         android:allowBackup="true"
