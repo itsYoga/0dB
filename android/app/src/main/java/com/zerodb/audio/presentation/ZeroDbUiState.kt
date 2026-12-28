@@ -1,60 +1,43 @@
 package com.zerodb.audio.presentation
 
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import com.zerodb.audio.domain.model.LibraryTrack
-import com.zerodb.audio.domain.model.LiveAudioTelemetry
-import com.zerodb.audio.domain.model.PlaybackPathState
 import com.zerodb.audio.domain.model.SavedPeqPreset
+import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.ui.peq.PeqBandUi
-import com.zerodb.audio.ui.peq.PeqMath
-import com.zerodb.audio.ui.theme.ZeroDbColors
 
-enum class StudioTab {
-    LIBRARY,
-    PEQ,
-    OUTPUT,
+enum class AppTab {
+    SOUND,
+    EQUALIZER,
+    PROFILES,
 }
 
 /**
- * Single immutable UI state tree (Unidirectional Data Flow).
+ * Single immutable UI state tree (UDF) for 0dB Streaming Companion.
  */
 data class ZeroDbUiState(
-    val activeTab: StudioTab = StudioTab.LIBRARY,
-    val isPlayerExpanded: Boolean = false,
+    val activeTab: AppTab = AppTab.SOUND,
 
-    // Library & Queue
-    val hasLibraryPermission: Boolean = false,
-    val libraryTracks: List<LibraryTrack> = emptyList(),
-    val queue: List<LibraryTrack> = emptyList(),
-    val queueIndex: Int = -1,
-    val activeTrackId: Long? = null,
+    // System-Wide PEQ (Spotify / Tidal / Apple Music)
+    val peqEnabled: Boolean = true,
+    val globalMixEnabled: Boolean = true,
+    val eqStatus: SystemEqStatus = SystemEqStatus(
+        attachedAppName = null,
+        activeSessionId = null,
+        isGlobalMixFallback = true,
+        isActive = false,
+        detailText = "Play Spotify, TIDAL, or Apple Music to attach EQ",
+    ),
 
-    // USB-C DAC State
-    val usbDeviceName: String = "No USB-C DAC Attached",
-    val usbStatusDetail: String = "Plug in Apple USB-C Dongle or external UAC DAC",
+    // USB-C DAC Hardware Volume
+    val usbDeviceName: String = "No USB-C DAC Connected",
+    val usbStatusDetail: String = "Connect Apple USB-C Adapter or external UAC DAC",
     val dacUnlockedZeroDb: Boolean = false,
+    val digitalCeilingDb: Double = 0.0,
 
-    // Active Track & Dynamic Palette Visuals
-    val hasActiveTrack: Boolean = false,
-    val trackTitle: String = "No Track Loaded",
-    val artistAlbum: String = "",
-    val albumArt: ImageBitmap? = null,
-    val ambientColor: Color = Color(0xFF1F2430),
-    val miniPlayerTint: Color = ZeroDbColors.ChassisSurface,
-    val loadedFilePath: String? = null,
-    val isPlaying: Boolean = false,
-    val hasStartedSession: Boolean = false,
-    val digitalCeilingDb: Double = -6.0,
-    val pathState: PlaybackPathState = PlaybackPathState(),
-    val telemetry: LiveAudioTelemetry = LiveAudioTelemetry(),
-
-    // PEQ & Persistent Presets
+    // Universal Headphone / IEM Profiles (Default: Flat Neutral)
     val allPresets: List<SavedPeqPreset> = emptyList(),
-    val activePresetId: String = "monarch_mk4_standard",
-    val peqBands: List<PeqBandUi> = PeqMath.monarchMk4Standard(),
+    val activePresetId: String = "flat_neutral",
+    val activeProfileName: String = "Flat (Neutral)",
+    val peqBands: List<PeqBandUi> = emptyList(),
     val selectedBandId: Int? = 1,
-    val activeIemMode: String = "Thieaudio Monarch MKIV · STANDARD",
-    val peqBypassed: Boolean = false,
-    val autoPreampDb: Double = -2.0,
+    val autoPreampDb: Double = 0.0,
 )

@@ -8,6 +8,7 @@ import android.hardware.usb.UsbDeviceConnection
 import android.hardware.usb.UsbManager
 import android.media.AudioManager
 import android.os.Build
+import com.zerodb.audio.audio.ZeroDbNative
 import kotlin.math.min
 
 /**
@@ -95,15 +96,28 @@ class UsbDacVolumeController(private val context: Context) {
             writeUnmute(connection, target)
 
             val wrote = writeVolumeRaw(connection, target, targetRaw)
+            val verifiedRaw = if (wrote) queryCurrentVolumeRaw(connection, target) else null
+
+            // Release userspace claim and IMMEDIATELY re-attach Linux `snd-usb-audio` driver
+            // via USBDEVFS_CONNECT so Spotify / Tidal / system audio does NOT go silent!
+            var reattached = false
+            claimedInterface?.let { iface ->
+                connection.releaseInterface(iface)
+                claimedInterface = null
+                if (ZeroDbNative.isLoaded) {
+                    val rc = ZeroDbNative.nativeReattachKernelDriver(connection.fileDescriptor, iface.id)
+                    reattached = (rc >= 0)
+                }
+            }
+
             if (wrote) {
-                val verifiedRaw = queryCurrentVolumeRaw(connection, target)
                 val finalDb = (verifiedRaw ?: targetRaw) / 256.0f
-                val verifyNote = if (verifiedRaw != null) "verified" else "applied"
+                val driverNote = if (reattached) "audio driver restored" else "replug if silent"
                 UnlockResult(
                     success = true,
                     appliedDb = finalDb,
                     systemVolumeAttenuated = attenuated,
-                    message = "Unlocked ${target.uacVersion} FU#${target.featureUnitId} to ${"%.1f".format(finalDb)} dB ($verifyNote)",
+                    message = "Hardware gain ${"%.1f".format(finalDb)} dB · $driverNote",
                 )
             } else {
                 UnlockResult(
@@ -114,7 +128,12 @@ class UsbDacVolumeController(private val context: Context) {
                 )
             }
         } finally {
-            claimedInterface?.let { connection.releaseInterface(it) }
+            claimedInterface?.let { iface ->
+                connection.releaseInterface(iface)
+                if (ZeroDbNative.isLoaded) {
+                    ZeroDbNative.nativeReattachKernelDriver(connection.fileDescriptor, iface.id)
+                }
+            }
             connection.close()
         }
     }

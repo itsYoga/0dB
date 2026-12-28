@@ -204,3 +204,48 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeGetClipped
     let h = unsafe { &*(handle as *const ZeroDbPlayerHandle) };
     h.pipeline.clipped_samples() as jlong
 }
+
+// ============================================================================
+// Linux usbfs Kernel Driver Re-Attach (`USBDEVFS_CONNECT`)
+// Fixes silent Spotify/Tidal audio after Android `claimInterface(iface, true)`
+// detaches `snd-usb-audio` to write 0 dB to USB DAC Feature Units.
+// ============================================================================
+
+#[repr(C)]
+struct UsbDevFsIoctl {
+    ifno: i32,
+    ioctl_code: i32,
+    data: *mut std::ffi::c_void,
+}
+
+extern "C" {
+    fn ioctl(fd: i32, request: usize, ...) -> i32;
+}
+
+/// Calls Linux `USBDEVFS_IOCTL` with `USBDEVFS_CONNECT` (`_IO('U', 23) = 0x5517`)
+/// to immediately re-bind Android's `snd-usb-audio` kernel driver after `releaseInterface()`.
+/// Returns `0` on success, negative errno/status on failure.
+#[no_mangle]
+pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeReattachKernelDriver(
+    _env: JNIEnv,
+    _class: JClass,
+    fd: jint,
+    interface_number: jint,
+) -> jint {
+    if fd < 0 || interface_number < 0 {
+        return -1;
+    }
+    // _IOWR('U', 18, struct usbdevfs_ioctl)
+    const USBDEVFS_IOCTL: usize =
+        (3usize << 30) | (std::mem::size_of::<UsbDevFsIoctl>() << 16) | (0x55usize << 8) | 18usize;
+    // _IO('U', 23)
+    const USBDEVFS_CONNECT: i32 = (0x55 << 8) | 23;
+
+    let mut cmd = UsbDevFsIoctl {
+        ifno: interface_number,
+        ioctl_code: USBDEVFS_CONNECT,
+        data: std::ptr::null_mut(),
+    };
+
+    unsafe { ioctl(fd, USBDEVFS_IOCTL, &mut cmd as *mut UsbDevFsIoctl) }
+}

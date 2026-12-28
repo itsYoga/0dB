@@ -1,8 +1,6 @@
 package com.zerodb.audio.ui.peq
 
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
@@ -10,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -27,23 +24,23 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import com.zerodb.audio.ui.theme.MonoReadoutStyle
-import com.zerodb.audio.ui.theme.ZeroDbColors
+import com.zerodb.audio.ui.theme.AppleColors
+import com.zerodb.audio.ui.theme.TabularNumberStyle
 import kotlin.math.hypot
 
 private val GRID_FREQS = doubleArrayOf(20.0, 50.0, 100.0, 200.0, 500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0)
 private val GRID_DBS = doubleArrayOf(12.0, 6.0, 0.0, -6.0, -12.0)
-private const val DB_RANGE = 14.0 // +/- 14 dB full vertical span
+private const val DB_RANGE = 14.0
 
 /**
- * Interactive logarithmic 20 Hz - 20 kHz PEQ response canvas (FabFilter Pro-Q inspired).
- * Supports direct node tap-to-select and drag-to-adjust (X = log Frequency, Y = Gain dB).
+ * Clean Apple-minimal interactive 20 Hz - 20 kHz logarithmic PEQ response graph.
+ * Designed to sit cleanly inside an `AppleGroupedCard` with zero double-borders.
  */
 @Composable
 fun PeqGraphCanvas(
     bands: List<PeqBandUi>,
     selectedBandId: Int?,
-    bypassed: Boolean,
+    enabled: Boolean,
     onSelectBand: (Int) -> Unit,
     onUpdateBand: (Int, Double, Double) -> Unit,
     modifier: Modifier = Modifier,
@@ -54,14 +51,12 @@ fun PeqGraphCanvas(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(220.dp)
-            .background(ZeroDbColors.ChassisSurface, RoundedCornerShape(16.dp))
-            .border(0.5.dp, ZeroDbColors.HairlineBorder, RoundedCornerShape(16.dp)),
+            .height(210.dp),
     ) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 10.dp, vertical = 12.dp)
+                .padding(horizontal = 14.dp, vertical = 16.dp)
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         val w = size.width.toFloat().coerceAtLeast(1f)
@@ -96,36 +91,28 @@ fun PeqGraphCanvas(
             val h = size.height
             val zeroY = dbToY(0.0, h)
 
-            // 1. Hairline logarithmic frequency grid
             for (f in GRID_FREQS) {
                 val x = PeqMath.freqToNormX(f) * w
-                drawLine(
-                    color = ZeroDbColors.SubtleGrid,
-                    start = Offset(x, 0f),
-                    end = Offset(x, h),
-                    strokeWidth = 1f,
-                )
+                drawLine(AppleColors.SubtleGrid, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
             }
 
-            // 2. Horizontal dB reference lines (0 dB slightly brighter)
             for (db in GRID_DBS) {
                 val y = dbToY(db, h)
                 drawLine(
-                    color = if (db == 0.0) ZeroDbColors.HairlineBorder else ZeroDbColors.SubtleGrid,
+                    color = if (db == 0.0) AppleColors.Separator else AppleColors.SubtleGrid,
                     start = Offset(0f, y),
                     end = Offset(w, y),
                     strokeWidth = if (db == 0.0) 1.5f else 1f,
                 )
             }
 
-            // 3. Composite PEQ response curve (240 horizontal sample points)
             val curvePath = Path()
             val fillPath = Path()
-            val steps = 240
+            val steps = 220
             for (i in 0..steps) {
                 val nx = i.toFloat() / steps
                 val freq = PeqMath.normXToFreq(nx)
-                val mag = if (bypassed) 0.0 else PeqMath.compositeMagnitudeDb(currentBands, freq)
+                val mag = if (!enabled) 0.0 else PeqMath.compositeMagnitudeDb(currentBands, freq)
                 val x = nx * w
                 val y = dbToY(mag, h).coerceIn(0f, h)
                 if (i == 0) {
@@ -140,12 +127,12 @@ fun PeqGraphCanvas(
             fillPath.lineTo(w, zeroY)
             fillPath.close()
 
-            val strokeColor = if (bypassed) ZeroDbColors.TextMuted else ZeroDbColors.SignalAmber
-            if (!bypassed) {
+            val strokeColor = if (enabled) AppleColors.SystemBlue else AppleColors.LabelTertiary
+            if (enabled) {
                 drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
-                        colors = listOf(ZeroDbColors.SignalAmberDim, Color.Transparent),
+                        colors = listOf(AppleColors.SystemBlueFill, Color.Transparent),
                         startY = 0f,
                         endY = h,
                     ),
@@ -154,80 +141,57 @@ fun PeqGraphCanvas(
             drawPath(
                 path = curvePath,
                 color = strokeColor,
-                style = Stroke(width = 2.5f, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                style = Stroke(width = 2.6f, cap = StrokeCap.Round, join = StrokeJoin.Round),
             )
 
-            // 4. Band control nodes
             for (band in currentBands) {
                 val x = PeqMath.freqToNormX(band.freqHz) * w
                 val y = dbToY(band.gainDb, h).coerceIn(6f, h - 6f)
                 val isSelected = band.id == currentSelected
-                val nodeColor = when {
-                    !band.enabled || bypassed -> ZeroDbColors.TextMuted
-                    isSelected -> ZeroDbColors.SignalAmber
-                    else -> ZeroDbColors.TextPrimary
-                }
 
-                if (isSelected) {
-                    // Subtle crosshair for precision alignment
-                    drawLine(
-                        color = ZeroDbColors.SignalAmber.copy(alpha = 0.25f),
-                        start = Offset(x, 0f),
-                        end = Offset(x, h),
-                        strokeWidth = 1f,
-                    )
+                if (isSelected && enabled) {
                     drawCircle(
-                        color = ZeroDbColors.SignalAmber.copy(alpha = 0.22f),
-                        radius = 16f,
+                        color = AppleColors.SystemBlue.copy(alpha = 0.25f),
+                        radius = 15f,
                         center = Offset(x, y),
                     )
                 }
 
                 drawCircle(
-                    color = ZeroDbColors.ObsidianBg,
-                    radius = if (isSelected) 8.5f else 6.5f,
+                    color = AppleColors.SecondarySurface,
+                    radius = if (isSelected) 7.5f else 5.5f,
                     center = Offset(x, y),
                 )
                 drawCircle(
-                    color = nodeColor,
-                    radius = if (isSelected) 8.5f else 6.5f,
+                    color = when {
+                        !enabled || !band.enabled -> AppleColors.LabelTertiary
+                        isSelected -> AppleColors.SystemBlue
+                        else -> AppleColors.LabelPrimary
+                    },
+                    radius = if (isSelected) 7.5f else 5.5f,
                     center = Offset(x, y),
                     style = Stroke(width = if (isSelected) 2.5f else 1.8f),
                 )
             }
         }
 
-        // Minimal corner scale labels
         Text(
             text = "+12 dB",
-            style = MonoReadoutStyle.copy(fontSize = 9.sp, color = ZeroDbColors.TextMuted),
-            modifier = Modifier
-                .align(Alignment.TopStart)
-                .padding(start = 8.dp, top = 4.dp),
+            style = TabularNumberStyle.copy(fontSize = 10.sp, color = AppleColors.LabelTertiary),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp),
         )
         Text(
             text = "-12 dB",
-            style = MonoReadoutStyle.copy(fontSize = 9.sp, color = ZeroDbColors.TextMuted),
-            modifier = Modifier
-                .align(Alignment.BottomStart)
-                .padding(start = 8.dp, bottom = 4.dp),
+            style = TabularNumberStyle.copy(fontSize = 10.sp, color = AppleColors.LabelTertiary),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 6.dp),
         )
         Text(
-            text = "20 Hz — 20 kHz",
-            style = MonoReadoutStyle.copy(fontSize = 9.sp, color = ZeroDbColors.TextMuted),
-            modifier = Modifier
-                .align(Alignment.BottomEnd)
-                .padding(end = 8.dp, bottom = 4.dp),
+            text = "20 Hz – 20 kHz",
+            style = TabularNumberStyle.copy(fontSize = 10.sp, color = AppleColors.LabelTertiary),
+            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 6.dp),
         )
     }
 }
 
-private fun dbToY(db: Double, height: Float): Float {
-    val norm = ((DB_RANGE - db) / (2.0 * DB_RANGE)).toFloat()
-    return norm * height
-}
-
-private fun yToDb(y: Float, height: Float): Double {
-    val norm = (y / height).coerceIn(0f, 1f)
-    return DB_RANGE - (norm * 2.0 * DB_RANGE)
-}
+private fun dbToY(db: Double, height: Float): Float = ((DB_RANGE - db) / (2.0 * DB_RANGE)).toFloat() * height
+private fun yToDb(y: Float, height: Float): Double = DB_RANGE - ((y / height).coerceIn(0f, 1f) * 2.0 * DB_RANGE)

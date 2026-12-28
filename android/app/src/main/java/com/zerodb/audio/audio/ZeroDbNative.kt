@@ -50,4 +50,10 @@ object ZeroDbNative {
     external fun nativeGetPeakDbR(handle: Long): Double
 
     external fun nativeGetClippedSamples(handle: Long): Long
+
+    /**
+     * Re-attaches Linux kernel `snd-usb-audio` driver via `USBDEVFS_CONNECT` ioctl
+     * so Spotify / Tidal / system audio resumes immediately after 0 dB register unlock.
+     */
+    external fun nativeReattachKernelDriver(fd: Int, interfaceNumber: Int): Int
 }

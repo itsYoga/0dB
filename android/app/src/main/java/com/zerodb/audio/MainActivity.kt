@@ -8,7 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.usb.UsbManager
-import android.os.Build
+import android.media.audiofx.AudioEffect
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -17,7 +17,6 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -28,7 +27,8 @@ import com.zerodb.audio.usb.UsbDacVolumeController
 
 /**
  * Thin Android OS Entrypoint (SRP):
- * Wires system BroadcastReceiver + runtime permission/document launchers to `ZeroDbViewModel`.
+ * Hooks system AudioEffect session broadcasts (Spotify / YouTube Music) and USB DAC intents
+ * cleanly into `ZeroDbViewModel`.
  */
 class MainActivity : ComponentActivity() {
 
@@ -36,14 +36,7 @@ class MainActivity : ComponentActivity() {
         (application as ZeroDbApplication).container.viewModelFactory()
     }
 
-    private val audioLibraryPermission: String
-        get() = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            Manifest.permission.READ_MEDIA_AUDIO
-        } else {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        }
-
-    private val usbReceiver = object : BroadcastReceiver() {
+    private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
             when (intent.action) {
                 UsbDacVolumeController.ACTION_USB_PERMISSION -> {
@@ -52,6 +45,15 @@ class MainActivity : ComponentActivity() {
                 }
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> viewModel.onUsbDetached()
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> viewModel.refreshConnectedUsbDac()
+                AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION -> {
+                    val sessionId = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1)
+                    val pkg = intent.getStringExtra(AudioEffect.EXTRA_PACKAGE_NAME)
+                    viewModel.onAudioSessionOpened(sessionId, pkg)
+                }
+                AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION -> {
+                    val sessionId = intent.getIntExtra(AudioEffect.EXTRA_AUDIO_SESSION, -1)
+                    viewModel.onAudioSessionClosed(sessionId)
+                }
             }
         }
     }
@@ -63,31 +65,22 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
 
-        val filter = IntentFilter().apply {
+        val usbFilter = IntentFilter().apply {
             addAction(UsbDacVolumeController.ACTION_USB_PERMISSION)
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
         }
-        ContextCompat.registerReceiver(this, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        ContextCompat.registerReceiver(this, systemReceiver, usbFilter, ContextCompat.RECEIVER_NOT_EXPORTED)
+
+        val audioSessionFilter = IntentFilter().apply {
+            addAction(AudioEffect.ACTION_OPEN_AUDIO_EFFECT_CONTROL_SESSION)
+            addAction(AudioEffect.ACTION_CLOSE_AUDIO_EFFECT_CONTROL_SESSION)
+        }
+        ContextCompat.registerReceiver(this, systemReceiver, audioSessionFilter, ContextCompat.RECEIVER_EXPORTED)
 
         setContent {
             ZeroDbTheme {
                 val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-
-                // Auto-scan local music library on launch if permission is already granted
-                LaunchedEffect(Unit) {
-                    val hasLib = ContextCompat.checkSelfPermission(
-                        this@MainActivity,
-                        audioLibraryPermission,
-                    ) == PackageManager.PERMISSION_GRANTED
-                    viewModel.onLibraryPermissionUpdated(hasLib)
-                }
-
-                val libraryPermLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.RequestPermission(),
-                ) { granted ->
-                    viewModel.onLibraryPermissionUpdated(granted)
-                }
 
                 val recordAudioLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
@@ -95,27 +88,9 @@ class MainActivity : ComponentActivity() {
                     if (granted) viewModel.proceedWithDacUnlock() else viewModel.onRecordAudioDenied()
                 }
 
-                val filePickerLauncher = rememberLauncherForActivityResult(
-                    ActivityResultContracts.OpenDocument(),
-                ) { uri ->
-                    if (uri != null) viewModel.loadTrackFromUri(uri.toString())
-                }
-
                 ZeroDbStudioShell(
                     state = uiState,
                     viewModel = viewModel,
-                    onPickFile = { filePickerLauncher.launch(arrayOf("audio/*")) },
-                    onRequestLibraryPermission = {
-                        val hasLib = ContextCompat.checkSelfPermission(
-                            this,
-                            audioLibraryPermission,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (hasLib) {
-                            viewModel.scanLocalLibrary()
-                        } else {
-                            libraryPermLauncher.launch(audioLibraryPermission)
-                        }
-                    },
                     onRequestDacUnlock = {
                         val hasPerm = ContextCompat.checkSelfPermission(
                             this,
@@ -134,6 +109,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         super.onDestroy()
-        unregisterReceiver(usbReceiver)
+        try {
+            unregisterReceiver(systemReceiver)
+        } catch (_: Exception) {
+        }
     }
 }
