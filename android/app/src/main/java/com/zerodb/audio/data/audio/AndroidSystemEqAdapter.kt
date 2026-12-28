@@ -30,7 +30,7 @@ class AndroidSystemEqAdapter : SystemEqPort {
     private var activeAppName: String? = null
     private var globalMixFallback: Boolean = true
 
-    private var lastEnabled: Boolean = true
+    private var lastEnabled: Boolean = false
     private var lastPreampDb: Double = 0.0
     private var lastCeilingDb: Double = 0.0
     private var lastGains31: FloatArray = FloatArray(ISO_31_FREQS.size)
@@ -82,6 +82,7 @@ class AndroidSystemEqAdapter : SystemEqPort {
 
     private fun rebindAndApply() {
         releaseEffectOnly()
+        if (!lastEnabled) return
 
         val targetSession = activeSessionId ?: if (globalMixFallback) 0 else null
         if (targetSession == null) return

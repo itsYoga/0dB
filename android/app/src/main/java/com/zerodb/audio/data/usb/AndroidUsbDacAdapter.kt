@@ -45,10 +45,20 @@ class AndroidUsbDacAdapter(appContext: Context) : UsbDacPort {
         return true
     }
 
-    override fun unlockConnectedDacToZeroDb(): DacUnlockOutcome {
+    override suspend fun unlockConnectedDacToZeroDb(
+        pauseExternalPlayback: () -> Unit,
+        resumeExternalPlayback: () -> Unit,
+        onStatusUpdate: (String) -> Unit,
+    ): DacUnlockOutcome {
         val dev = findUsbAudioDevice()
             ?: return DacUnlockOutcome(false, null, false, "No USB Audio DAC connected")
-        val res = volumeController.unlockToZeroDb(usbManager, dev)
+        val res = volumeController.unlockToZeroDb(
+            usbManager = usbManager,
+            device = dev,
+            pauseExternalPlayback = pauseExternalPlayback,
+            resumeExternalPlayback = resumeExternalPlayback,
+            onStatusUpdate = onStatusUpdate,
+        )
         return DacUnlockOutcome(
             success = res.success,
             appliedDb = res.appliedDb,

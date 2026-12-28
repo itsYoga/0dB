@@ -49,6 +49,7 @@ class ZeroDbViewModel(
     private var lastArtKey: String? = null
     private var cachedArtBitmap: androidx.compose.ui.graphics.ImageBitmap? = null
     private var cachedAmbientTint: Color = AppleColors.SecondarySurface
+    private var isUnlockingDac: Boolean = false
 
     init {
         restorePreferences()
@@ -268,15 +269,37 @@ class ZeroDbViewModel(
     }
 
     private fun unlockConnectedDac() {
-        val outcome = usbDac.unlockConnectedDacToZeroDb()
-        val guardNote = if (outcome.systemVolumeAttenuated) " · Media vol capped <= 25%" else ""
-        _uiState.update {
-            it.copy(
-                dacUnlockedZeroDb = outcome.success,
-                usbStatusDetail = "${outcome.message}$guardNote",
-            )
+        if (isUnlockingDac) return
+        isUnlockingDac = true
+        viewModelScope.launch {
+            try {
+                val outcome = usbDac.unlockConnectedDacToZeroDb(
+                    pauseExternalPlayback = {
+                        if (_uiState.value.nowPlaying?.isPlaying == true) {
+                            mediaObserver.sendPlayPause()
+                        }
+                    },
+                    resumeExternalPlayback = {
+                        if (_uiState.value.nowPlaying?.isPlaying != true) {
+                            mediaObserver.sendPlayPause()
+                        }
+                    },
+                    onStatusUpdate = { status ->
+                        _uiState.update { it.copy(usbStatusDetail = status) }
+                    },
+                )
+                val guardNote = if (outcome.systemVolumeAttenuated) " · Media vol capped <= 25%" else ""
+                _uiState.update {
+                    it.copy(
+                        dacUnlockedZeroDb = outcome.success,
+                        usbStatusDetail = "${outcome.message}$guardNote",
+                    )
+                }
+                syncHomeScreenWidget()
+            } finally {
+                isUnlockingDac = false
+            }
         }
-        syncHomeScreenWidget()
     }
 
     // =========================================================================

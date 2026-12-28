@@ -208,11 +208,15 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeGetClipped
 // ============================================================================
 // Pure-Rust Linux `usbfs` USB DAC 0 dB Hardware Volume Unlock
 // Exact non-destructive sequence (zero USBDEVFS_RESET bus drop):
-//   1. USBDEVFS_DISCONNECT on all audio interfaces (0, 1, 2) WITHOUT claiming 1 & 2
-//   2. USBDEVFS_CLAIMINTERFACE on AudioControl interface ONLY (0)
-//   3. USBDEVFS_CONTROL SET_CUR 0x0000 to Left (0x0201) & Right (0x0202) (no mute spam)
-//   4. USBDEVFS_RELEASEINTERFACE on AudioControl interface (0)
-//   5. USBDEVFS_CONNECT on AudioControl interface (0) -> snd-usb-audio rebuilds full ALSA card!
+//   1. Try Direct Device-recipient (0x20/0xA0) with GET_CUR readback verification
+//   2. USBDEVFS_DISCONNECT ALL interfaces in reverse order (N-1 -> 0: HID, Streaming, Control)
+//   3. USBDEVFS_CLAIMINTERFACE on AudioControl interface ONLY (0)
+//   4. Read GET_CUR (before), clear Master Mute (0x0100, best-effort),
+//      write SET_CUR 0x0000 to Left (0x0201) & Right (0x0202) (or Master 0x0200 fallback),
+//      read GET_CUR (after) to verify actual hardware gain change
+//   5. USBDEVFS_RELEASEINTERFACE on AudioControl interface (0)
+//   6. USBDEVFS_CONNECT on AudioControl (0 -> snd-usb-audio rebuilds full ALSA card)
+//      AND all non-audio interfaces (e.g., HID 3, 4 for inline buttons & jack detect)
 // ============================================================================
 
 #[repr(C)]
@@ -285,7 +289,22 @@ fn usbfs_ctrl(
     if rc >= 0 { rc } else { last_neg_errno() }
 }
 
-/// Executes the complete pure-usbfs detach-all -> claim-control -> SET_CUR -> release -> connect sequence.
+fn read_uac_vol_raw(fd: i32, req_in: u8, get_cur_req: u8, w_index: u16) -> Option<i16> {
+    let mut buf = [0u8; 2];
+    if usbfs_ctrl(fd, req_in, get_cur_req, 0x0201, w_index, &mut buf) == 2 {
+        return Some(i16::from_le_bytes(buf));
+    }
+    if usbfs_ctrl(fd, req_in, get_cur_req, 0x0200, w_index, &mut buf) == 2 {
+        return Some(i16::from_le_bytes(buf));
+    }
+    None
+}
+
+fn format_q88_db(raw: i16) -> String {
+    format!("{:.1} dB", (raw as f32) / 256.0)
+}
+
+/// Executes the complete pure-usbfs reverse-detach -> claim-control -> unmute + SET_CUR -> release -> connect sequence.
 /// Returns a diagnostic string starting with `"OK:"` on success or `"ERR:"` on failure.
 #[no_mangle]
 pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbDacZeroDb<'local>(
@@ -294,7 +313,9 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbD
     fd: jint,
     ac_interface: jint,
     feature_unit_id: jint,
-    audio_interfaces: jni::objects::JIntArray<'local>,
+    uac_version: jint,
+    all_interfaces: jni::objects::JIntArray<'local>,
+    non_audio_interfaces: jni::objects::JIntArray<'local>,
 ) -> jni::objects::JString<'local> {
     let make_jstr = |msg: String| {
         env.new_string(msg)
@@ -305,28 +326,52 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbD
         return make_jstr("ERR:invalid_args".to_string());
     }
 
-    let len = env.get_array_length(&audio_interfaces).unwrap_or(0).max(0) as usize;
-    let mut ifaces = vec![0i32; len];
-    if len > 0 {
-        let _ = env.get_int_array_region(&audio_interfaces, 0, &mut ifaces);
+    let read_int_array = |arr: &jni::objects::JIntArray<'local>| -> Vec<i32> {
+        let len = env.get_array_length(arr).unwrap_or(0).max(0) as usize;
+        let mut out = vec![0i32; len];
+        if len > 0 {
+            let _ = env.get_int_array_region(arr, 0, &mut out);
+        }
+        out
+    };
+
+    let mut all_ifaces = read_int_array(&all_interfaces);
+    if !all_ifaces.contains(&ac_interface) {
+        all_ifaces.push(ac_interface);
     }
-    if ifaces.is_empty() {
-        ifaces.push(ac_interface);
-    }
+    // Reverse order (e.g., 4 -> 3 -> 2 -> 1 -> 0) so HID & AudioStreaming detach before AudioControl
+    all_ifaces.sort_unstable_by(|a, b| b.cmp(a));
+    all_ifaces.dedup();
+
+    let mut non_audio_ifaces = read_int_array(&non_audio_interfaces);
+    non_audio_ifaces.sort_unstable();
+    non_audio_ifaces.dedup();
 
     let w_index = (((feature_unit_id as u16) << 8) | ((ac_interface as u16) & 0xFF)) as u16;
-    let mut payload = [0x00u8, 0x00u8]; // 0.0 dB (8.8 signed fixed point)
+    let get_cur_req: u8 = if uac_version >= 2 { 0x01 } else { 0x81 };
 
-    // Step 1: Try direct Device-recipient (0x20) WITHOUT detaching kernel driver (zero dropout)
-    let d1 = usbfs_ctrl(fd, 0x20, 0x01, 0x0201, w_index, &mut payload);
-    let d2 = usbfs_ctrl(fd, 0x20, 0x01, 0x0202, w_index, &mut payload);
-    if d1 >= 0 && d2 >= 0 {
-        return make_jstr("OK:0.0 dB unlocked (Direct 0x20 · zero dropout)".to_string());
+    // Step 1: Try direct Device-recipient (0x20/0xA0) WITHOUT detaching kernel driver (zero dropout).
+    // Only accept if readback confirms the DAC actually accepted 0.0 dB (0x0000).
+    let before_direct = read_uac_vol_raw(fd, 0xA0, get_cur_req, w_index);
+    let mut p_dl = [0x00u8, 0x00u8];
+    let mut p_dr = [0x00u8, 0x00u8];
+    let d1 = usbfs_ctrl(fd, 0x20, 0x01, 0x0201, w_index, &mut p_dl);
+    let d2 = usbfs_ctrl(fd, 0x20, 0x01, 0x0202, w_index, &mut p_dr);
+    if d1 == 2 && d2 == 2 {
+        if let Some(after_direct) = read_uac_vol_raw(fd, 0xA0, get_cur_req, w_index) {
+            if after_direct.abs() <= 256 {
+                let change = match before_direct {
+                    Some(b) => format!("{} -> {}", format_q88_db(b), format_q88_db(after_direct)),
+                    None => format_q88_db(after_direct),
+                };
+                return make_jstr(format!("OK:{change} unlocked (direct · zero dropout)"));
+            }
+        }
     }
 
-    // Step 2: Detach kernel driver from EVERY audio interface (0, 1, 2) via USBDEVFS_DISCONNECT ONLY
+    // Step 2: Detach kernel drivers from ALL interfaces in reverse order (HID + Streaming -> Control)
     let mut detach_log = String::new();
-    for &ifno in &ifaces {
+    for &ifno in &all_ifaces {
         let rc = usbfs_driver_ioctl(fd, ifno, USBDEVFS_DISCONNECT);
         detach_log.push_str(&format!("d{ifno}={rc} "));
     }
@@ -336,10 +381,19 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbD
     let claim_rc = unsafe { ioctl(fd, USBDEVFS_CLAIMINTERFACE, &mut ac_u32 as *mut u32) };
     let claim_status = if claim_rc >= 0 { 0 } else { last_neg_errno() };
 
+    let mut before_raw: Option<i16> = None;
+    let mut after_raw: Option<i16> = None;
     let mut w_left = -99;
     let mut w_right = -99;
     let mut w_master = -99;
+
     if claim_status == 0 {
+        before_raw = read_uac_vol_raw(fd, 0xA1, get_cur_req, w_index);
+
+        // Best-effort clear Master Mute (FU_MUTE_CONTROL = 0x01, ch 0 = 0x00)
+        let mut unmute = [0x00u8];
+        let _ = usbfs_ctrl(fd, 0x21, 0x01, 0x0100, w_index, &mut unmute);
+
         let mut p_l = [0x00u8, 0x00u8];
         let mut p_r = [0x00u8, 0x00u8];
         w_left = usbfs_ctrl(fd, 0x21, 0x01, 0x0201, w_index, &mut p_l);
@@ -348,20 +402,33 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbD
             let mut p_m = [0x00u8, 0x00u8];
             w_master = usbfs_ctrl(fd, 0x21, 0x01, 0x0200, w_index, &mut p_m);
         }
+
+        after_raw = read_uac_vol_raw(fd, 0xA1, get_cur_req, w_index);
+
         // Step 4: Release ONLY the AudioControl interface (IF#0)
         unsafe { ioctl(fd, USBDEVFS_RELEASEINTERFACE, &mut ac_u32 as *mut u32) };
     }
 
-    // Step 5: Re-attach `snd-usb-audio` to AudioControl interface (IF#0) ONLY!
-    // snd-usb-audio probe automatically claims IF#1 (Playback) & IF#2 (Mic) and rebuilds full ALSA card.
+    // Step 5: Re-attach `snd-usb-audio` to AudioControl (IF#0 -> probes & claims IF#1 & IF#2)
+    // AND re-attach `usbhid` to any non-audio interfaces (e.g., IF#3, IF#4) — ZERO USBDEVFS_RESET.
     let conn_rc = usbfs_driver_ioctl(fd, ac_interface, USBDEVFS_CONNECT);
+    for &ifno in &non_audio_ifaces {
+        if ifno != ac_interface {
+            let _ = usbfs_driver_ioctl(fd, ifno, USBDEVFS_CONNECT);
+        }
+    }
 
-    let wrote_ok = (w_left >= 0 && w_right >= 0) || w_master >= 0;
+    let wrote_ok = (w_left == 2 && w_right == 2) || w_master == 2;
     if wrote_ok {
+        let gain_str = match (before_raw, after_raw) {
+            (Some(b), Some(a)) => format!("{} -> {}", format_q88_db(b), format_q88_db(a)),
+            (None, Some(a)) => format_q88_db(a),
+            _ => "0.0 dB".to_string(),
+        };
         let status = if conn_rc >= 0 {
-            format!("OK:0.0 dB unlocked · audio driver restored (conn={conn_rc})")
+            format!("OK:{gain_str} unlocked · driver restored")
         } else {
-            format!("OK:0.0 dB written · rebind err={conn_rc} ({detach_log}c={claim_status})")
+            format!("OK:{gain_str} written · rebind err={conn_rc} ({detach_log}c={claim_status})")
         };
         make_jstr(status)
     } else {

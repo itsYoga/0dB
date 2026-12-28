@@ -10,7 +10,11 @@ package com.zerodb.audio.usb
  */
 object UacDescriptorParser {
 
-    enum class UacVersion { UAC_1_0, UAC_2_0 }
+    enum class UacVersion(val numeric: Int) {
+        UAC_1_0(1),
+        UAC_2_0(2),
+        UAC_3_0(3),
+    }
 
     data class PlaybackFeatureUnit(
         val uacVersion: UacVersion,
@@ -25,6 +29,7 @@ object UacDescriptorParser {
     private const val USB_CLASS_AUDIO = 0x01
     private const val SUBCLASS_AUDIOCONTROL = 0x01
     private const val PROTOCOL_UAC2 = 0x20
+    private const val PROTOCOL_UAC3 = 0x30
 
     private const val CS_SUBTYPE_INPUT_TERMINAL = 0x02
     private const val CS_SUBTYPE_OUTPUT_TERMINAL = 0x03
@@ -59,10 +64,10 @@ object UacDescriptorParser {
                 if (ifaceClass == USB_CLASS_AUDIO && ifaceSubClass == SUBCLASS_AUDIOCONTROL) {
                     inAudioControl = true
                     acInterfaceNumber = ifaceNum
-                    uacVersion = if (ifaceProtocol == PROTOCOL_UAC2) {
-                        UacVersion.UAC_2_0
-                    } else {
-                        UacVersion.UAC_1_0
+                    uacVersion = when (ifaceProtocol) {
+                        PROTOCOL_UAC3 -> UacVersion.UAC_3_0
+                        PROTOCOL_UAC2 -> UacVersion.UAC_2_0
+                        else -> UacVersion.UAC_1_0
                     }
                 } else {
                     inAudioControl = false
@@ -107,6 +112,17 @@ object UacDescriptorParser {
         }
 
         if (acInterfaceNumber < 0) return null
+
+        // UAC3 BADD (Basic Audio Device Definition, e.g., Apple Dongle on Pixel):
+        // class-specific descriptors are omitted and playback Feature Unit is fixed at ID 2.
+        if (uacVersion == UacVersion.UAC_3_0 && outputTerminals.isEmpty() && featureUnits.isEmpty()) {
+            return PlaybackFeatureUnit(
+                uacVersion = UacVersion.UAC_3_0,
+                acInterfaceNumber = acInterfaceNumber,
+                featureUnitId = 2,
+                outputTerminalType = 0x0302,
+            )
+        }
 
         // Trace upstream from playback Output Terminals (0x03xx Speaker/Headphones, 0x04xx Headset)
         for (ot in outputTerminals) {

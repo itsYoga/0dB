@@ -6,24 +6,34 @@ import android.content.Intent
 import android.hardware.usb.UsbConstants
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
 import android.os.Build
 import com.zerodb.audio.audio.ZeroDbNative
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
 
 /**
  * Unlocks USB-C DAC hardware volume to 0 dB (0x0000) cleanly via pure-Rust Linux `usbfs` ioctls:
- * 1. Mandatory Anti-Blast Guard: caps Android STREAM_MUSIC volume <= 25% BEFORE writing 0 dB.
- * 2. Dynamically parses UAC 1.0/2.0 descriptors to find AudioControl IF & playback Feature Unit ID.
- * 3. Collects all unique USB_CLASS_AUDIO interface IDs (e.g., 0, 1, 2).
- * 4. Calls `ZeroDbNative.nativeUnlockUsbDacZeroDb()` which detaches ALL audio interfaces cleanly,
- *    claims ONLY AudioControl, writes 0x0000 to Left (0x0201) & Right (0x0202), releases AudioControl,
- *    and invokes `USBDEVFS_CONNECT` on AudioControl so `snd-usb-audio` rebuilds the complete ALSA card.
+ * 1. Auto-pauses active streaming playback & waits for AudioFlinger standby (`pcm_close`) so
+ *    detaching `snd-usb-audio` never cuts an open ALSA stream or leaves Samsung/Android silent.
+ * 2. Mandatory Anti-Blast Guard: caps Android STREAM_MUSIC volume <= 25% BEFORE writing 0 dB.
+ * 3. Dynamically parses UAC 1.0 / 2.0 / 3.0 BADD descriptors to locate AudioControl IF & Feature Unit.
+ * 4. Calls `ZeroDbNative.nativeUnlockUsbDacZeroDb()` which detaches ALL interfaces in reverse order
+ *    (HID + Streaming -> Control), claims ONLY AudioControl, clears master mute, writes 0x0000 to
+ *    Left/Right with GET_CUR readback, releases AudioControl, and re-attaches `snd-usb-audio` + `usbhid`.
+ * 5. Waits for `snd-usb-audio` + `UsbAlsaManager` to settle, then seamlessly resumes playback.
  */
 class UsbDacVolumeController(private val context: Context) {
 
     companion object {
         const val ACTION_USB_PERMISSION = "com.zerodb.audio.USB_PERMISSION"
         private const val SAFE_SYSTEM_VOLUME_FRACTION = 0.25f
+        private const val MAX_PAUSE_WAIT_MS = 2500L
+        private const val AUDIOFLINGER_STANDBY_DRAIN_MS = 3200L
+        private const val DRIVER_SETTLE_MS = 900L
     }
 
     data class UnlockResult(
@@ -46,34 +56,85 @@ class UsbDacVolumeController(private val context: Context) {
         usbManager.requestPermission(device, pi)
     }
 
-    fun unlockToZeroDb(usbManager: UsbManager, device: UsbDevice): UnlockResult {
+    suspend fun unlockToZeroDb(
+        usbManager: UsbManager,
+        device: UsbDevice,
+        pauseExternalPlayback: () -> Unit = {},
+        resumeExternalPlayback: () -> Unit = {},
+        onStatusUpdate: (String) -> Unit = {},
+    ): UnlockResult = withContext(Dispatchers.IO) {
         if (!ZeroDbNative.isLoaded) {
-            return UnlockResult(false, null, false, "Native Rust USB module not loaded")
+            return@withContext UnlockResult(false, null, false, "Native Rust USB module not loaded")
         }
 
-        val connection = usbManager.openDevice(device)
-            ?: return UnlockResult(false, null, false, "Failed to open USB device")
+        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+        var focusRequest: AudioFocusRequest? = null
+        var autoPaused = false
 
-        return try {
-            val raw = connection.rawDescriptors
-                ?: return UnlockResult(false, null, false, "Raw USB descriptors unavailable")
+        try {
+            if (audioManager.isMusicActive) {
+                onStatusUpdate("Pausing audio so USB driver can safely reset…")
+                focusRequest = requestTransientAudioFocus(audioManager)
+                pauseExternalPlayback()
+                autoPaused = true
 
-            val target = UacDescriptorParser.findPlaybackFeatureUnit(raw)
-                ?: return UnlockResult(false, null, false, "No playback UAC Feature Unit found")
+                var waited = 0L
+                while (audioManager.isMusicActive && waited < MAX_PAUSE_WAIT_MS) {
+                    delay(100L)
+                    waited += 100L
+                }
 
-            val audioInterfaceIds = collectUniqueAudioInterfaceIds(device)
+                if (audioManager.isMusicActive) {
+                    return@withContext UnlockResult(
+                        success = false,
+                        appliedDb = null,
+                        systemVolumeAttenuated = false,
+                        message = "Pause Spotify/music for 3s first, then tap Unlock",
+                    )
+                }
 
-            // Mandatory Anti-Blast Guard BEFORE unlocking DAC hardware gain
-            val attenuated = enforceSafeSystemVolume()
+                // Wait for Android AudioFlinger standby timeout to close /dev/snd/pcmC*D*p cleanly
+                onStatusUpdate("Waiting for USB audio stream standby (3s)…")
+                delay(AUDIOFLINGER_STANDBY_DRAIN_MS)
+            }
 
-            val resultStr = ZeroDbNative.nativeUnlockUsbDacZeroDb(
-                fd = connection.fileDescriptor,
-                acInterface = target.acInterfaceNumber,
-                featureUnitId = target.featureUnitId,
-                audioInterfaces = audioInterfaceIds,
-            )
+            onStatusUpdate("Unlocking USB DAC hardware gain to 0.0 dB…")
+            val connection = usbManager.openDevice(device)
+                ?: return@withContext UnlockResult(false, null, false, "Failed to open USB device")
 
+            val resultStr: String
+            val attenuated: Boolean
+            try {
+                val raw = connection.rawDescriptors
+                    ?: return@withContext UnlockResult(false, null, false, "Raw USB descriptors unavailable")
+
+                val target = UacDescriptorParser.findPlaybackFeatureUnit(raw)
+                    ?: return@withContext UnlockResult(false, null, false, "No playback UAC Feature Unit found")
+
+                val allInterfaceIds = collectUniqueAllInterfaceIds(device)
+                val nonAudioInterfaceIds = collectNonAudioInterfaceIds(device)
+
+                // Mandatory Anti-Blast Guard BEFORE unlocking DAC hardware gain
+                attenuated = enforceSafeSystemVolume(audioManager)
+
+                resultStr = ZeroDbNative.nativeUnlockUsbDacZeroDb(
+                    fd = connection.fileDescriptor,
+                    acInterface = target.acInterfaceNumber,
+                    featureUnitId = target.featureUnitId,
+                    uacVersion = target.uacVersion.numeric,
+                    allInterfaces = allInterfaceIds,
+                    nonAudioInterfaces = nonAudioInterfaceIds,
+                )
+            } finally {
+                connection.close()
+            }
+
+            val wasDirect = resultStr.contains("zero dropout", ignoreCase = true)
             if (resultStr.startsWith("OK:")) {
+                if (!wasDirect) {
+                    onStatusUpdate("Restoring USB audio driver…")
+                    delay(DRIVER_SETTLE_MS)
+                }
                 UnlockResult(
                     success = true,
                     appliedDb = 0.0f,
@@ -89,23 +150,63 @@ class UsbDacVolumeController(private val context: Context) {
                 )
             }
         } finally {
-            connection.close()
+            abandonTransientAudioFocus(audioManager, focusRequest)
+            if (autoPaused) {
+                delay(250L)
+                resumeExternalPlayback()
+            }
         }
     }
 
-    private fun collectUniqueAudioInterfaceIds(device: UsbDevice): IntArray {
+    private fun requestTransientAudioFocus(audioManager: AudioManager): AudioFocusRequest? {
+        return try {
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_MEDIA)
+                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                .build()
+            val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                .setAudioAttributes(attrs)
+                .setOnAudioFocusChangeListener {}
+                .build()
+            audioManager.requestAudioFocus(req)
+            req
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    private fun abandonTransientAudioFocus(audioManager: AudioManager, req: AudioFocusRequest?) {
+        if (req == null) return
+        try {
+            audioManager.abandonAudioFocusRequest(req)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun collectUniqueAllInterfaceIds(device: UsbDevice): IntArray {
         val ids = LinkedHashSet<Int>()
         for (i in 0 until device.interfaceCount) {
-            val iface = device.getInterface(i)
-            if (iface.interfaceClass == UsbConstants.USB_CLASS_AUDIO) {
-                ids.add(iface.id)
-            }
+            ids.add(device.getInterface(i).id)
         }
         return ids.toIntArray()
     }
 
-    private fun enforceSafeSystemVolume(): Boolean {
-        val audioManager = context.getSystemService(Context.AUDIO_SERVICE) as AudioManager
+    private fun collectNonAudioInterfaceIds(device: UsbDevice): IntArray {
+        val audioIds = LinkedHashSet<Int>()
+        val nonAudioIds = LinkedHashSet<Int>()
+        for (i in 0 until device.interfaceCount) {
+            val iface = device.getInterface(i)
+            if (iface.interfaceClass == UsbConstants.USB_CLASS_AUDIO) {
+                audioIds.add(iface.id)
+            } else {
+                nonAudioIds.add(iface.id)
+            }
+        }
+        nonAudioIds.removeAll(audioIds)
+        return nonAudioIds.toIntArray()
+    }
+
+    private fun enforceSafeSystemVolume(audioManager: AudioManager): Boolean {
         val maxVol = audioManager.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
         val curVol = audioManager.getStreamVolume(AudioManager.STREAM_MUSIC)
         val safeMax = (maxVol * SAFE_SYSTEM_VOLUME_FRACTION).toInt().coerceAtLeast(1)

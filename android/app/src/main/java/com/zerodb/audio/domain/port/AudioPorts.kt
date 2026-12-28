@@ -29,7 +29,11 @@ interface UsbDacPort {
     fun scanConnectedDac(): DacDeviceInfo?
     fun hasPermissionForConnectedDac(): Boolean
     fun requestPermissionForConnectedDac(): Boolean
-    fun unlockConnectedDacToZeroDb(): DacUnlockOutcome
+    suspend fun unlockConnectedDacToZeroDb(
+        pauseExternalPlayback: () -> Unit = {},
+        resumeExternalPlayback: () -> Unit = {},
+        onStatusUpdate: (String) -> Unit = {},
+    ): DacUnlockOutcome
 }
 
 interface PeqPresetStorePort {

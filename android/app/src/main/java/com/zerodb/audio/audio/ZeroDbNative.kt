@@ -53,13 +53,17 @@ object ZeroDbNative {
 
     /**
      * Pure-Rust Linux `usbfs` USB DAC 0 dB unlock:
-     * detach all audio interfaces -> claim AudioControl ONLY -> SET_CUR 0x0000 -> release -> USBDEVFS_CONNECT.
+     * direct 0x20 attempt with readback -> reverse-order detach all interfaces ->
+     * claim AudioControl ONLY -> unmute + SET_CUR 0x0000 + readback -> release ->
+     * USBDEVFS_CONNECT AudioControl & non-audio (HID) interfaces.
      * Never calls USBDEVFS_RESET so Android does not drop the USB DAC off the bus.
      */
     external fun nativeUnlockUsbDacZeroDb(
         fd: Int,
         acInterface: Int,
         featureUnitId: Int,
-        audioInterfaces: IntArray,
+        uacVersion: Int,
+        allInterfaces: IntArray,
+        nonAudioInterfaces: IntArray,
     ): String
 }
