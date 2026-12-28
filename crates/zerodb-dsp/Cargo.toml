@@ -1,0 +1,8 @@
+[package]
+name = "zerodb-dsp"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "64-bit floating-point audiophile PEQ, AutoEq parser, Anti-Blast safety, and TPDF dither engine for 0dB."
+
+[dependencies]
