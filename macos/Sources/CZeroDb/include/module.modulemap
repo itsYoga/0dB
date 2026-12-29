@@ -1,0 +1,4 @@
+module CZeroDb {
+    header "zerodb_bridge.h"
+    export *
+}

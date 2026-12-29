@@ -156,6 +156,14 @@ class MainActivity : ComponentActivity() {
                     },
                     onAddPeqQuickTile = { QuickSettingsHelper.requestAddPeqTile(this) },
                     onAddDacQuickTile = { QuickSettingsHelper.requestAddDacTile(this) },
+                    onShareExportTxt = { eqTxt ->
+                        val send = Intent(Intent.ACTION_SEND).apply {
+                            type = "text/plain"
+                            putExtra(Intent.EXTRA_SUBJECT, "0dB ParametricEQ.txt")
+                            putExtra(Intent.EXTRA_TEXT, eqTxt)
+                        }
+                        startActivity(Intent.createChooser(send, "Export ParametricEQ.txt"))
+                    },
                 )
             }
         }

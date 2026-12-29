@@ -22,6 +22,8 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,13 +68,19 @@ fun SoundScreen(
     peqEnabled: Boolean,
     globalMixEnabled: Boolean,
     notificationControlsEnabled: Boolean,
+    autoSwitchByDevice: Boolean,
+    autoUnlockUsbOnPlug: Boolean,
+    activeOutputDeviceName: String,
+    isCurrentProfileBoundToDevice: Boolean,
     activeProfileName: String,
     autoPreampDb: Double,
     eqStatus: SystemEqStatus,
+    usbConnected: Boolean,
     usbDeviceName: String,
     usbDeviceVariantBadge: String?,
     usbStatusDetail: String,
     dacUnlockedZeroDb: Boolean,
+    dacTargetGainDb: Float,
     digitalCeilingDb: Double,
     onOpenNotificationAccessSettings: () -> Unit,
     onMediaPlayPause: () -> Unit,
@@ -81,6 +89,11 @@ fun SoundScreen(
     onTogglePeqEnabled: (Boolean) -> Unit,
     onToggleGlobalMix: (Boolean) -> Unit,
     onToggleNotificationControls: (Boolean) -> Unit,
+    onToggleAutoSwitchByDevice: (Boolean) -> Unit,
+    onToggleAutoUnlockUsbOnPlug: (Boolean) -> Unit,
+    onBindProfileToDevice: () -> Unit,
+    onClearProfileBinding: () -> Unit,
+    onSetDacTargetGainDb: (Float) -> Unit,
     onAddPeqQuickTile: () -> Unit,
     onAddDacQuickTile: () -> Unit,
     onOpenProfiles: () -> Unit,
@@ -335,14 +348,95 @@ fun SoundScreen(
                     valueText = usbDeviceVariantBadge,
                 )
             }
+            if (usbConnected) {
+                AppleInsetDivider()
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                    ) {
+                        Text("Hardware Gain Target", color = AppleColors.LabelPrimary, fontSize = 15.sp)
+                        Text(
+                            text = "${"%.1f".format(dacTargetGainDb)} dB",
+                            style = TabularNumberStyle.copy(color = AppleColors.SystemBlue, fontSize = 15.sp),
+                        )
+                    }
+                    Slider(
+                        value = dacTargetGainDb,
+                        onValueChange = { raw ->
+                            val snapped = kotlin.math.round(raw).coerceIn(-30f, 0f)
+                            onSetDacTargetGainDb(snapped)
+                        },
+                        valueRange = -30f..0f,
+                        colors = SliderDefaults.colors(
+                            thumbColor = Color.White,
+                            activeTrackColor = AppleColors.SystemBlue,
+                            inactiveTrackColor = AppleColors.TertiaryFill,
+                        ),
+                        modifier = Modifier.height(30.dp),
+                    )
+                }
+            }
             AppleInsetDivider()
             AppleRow(
-                title = if (dacUnlockedZeroDb) "Re-apply 0.0 dB Hardware Gain" else "Unlock Hardware Volume to 0 dB",
+                title = if (dacTargetGainDb == 0.0f) {
+                    if (dacUnlockedZeroDb) "Re-apply 0.0 dB Hardware Gain" else "Unlock Hardware Volume to 0 dB"
+                } else {
+                    "Apply ${"%.1f".format(dacTargetGainDb)} dB Hardware Gain"
+                },
                 titleColor = AppleColors.SystemBlue,
                 onClick = onUnlockZeroDb,
             )
+            AppleInsetDivider()
+            AppleRow(
+                title = "Auto-Apply on USB Plug-In",
+                subtitle = "Automatically apply target gain when authorized DAC attaches",
+                trailing = {
+                    AppleSwitch(
+                        checked = autoUnlockUsbOnPlug,
+                        onCheckedChange = onToggleAutoUnlockUsbOnPlug,
+                    )
+                },
+            )
         }
-        AppleSectionFooter("Unlocks UAC hardware attenuation to 0 dB and automatically restores the Android USB audio driver so streaming playback continues uninterrupted.")
+        AppleSectionFooter("Adjusts the DAC's internal UAC hardware volume register (-30 dB to 0.0 dB) and restores the Android USB audio driver cleanly.")
+
+        Spacer(Modifier.height(22.dp))
+
+        // 2b. Per-Device Routing & Auto-Switch
+        AppleSectionHeader("Output Device Auto-Switch")
+        AppleGroupedCard {
+            AppleRow(
+                title = "Active Output",
+                valueText = activeOutputDeviceName,
+            )
+            AppleInsetDivider()
+            AppleRow(
+                title = "Auto-Switch Profile by Device",
+                subtitle = "Remember separate PEQ profiles for USB DAC, Bluetooth & Speaker",
+                trailing = {
+                    AppleSwitch(
+                        checked = autoSwitchByDevice,
+                        onCheckedChange = onToggleAutoSwitchByDevice,
+                    )
+                },
+            )
+            AppleInsetDivider()
+            AppleRow(
+                title = if (isCurrentProfileBoundToDevice) {
+                    "Linked \"$activeProfileName\" · Tap to Unlink"
+                } else {
+                    "Remember \"$activeProfileName\" for $activeOutputDeviceName"
+                },
+                titleColor = if (isCurrentProfileBoundToDevice) AppleColors.SystemGreen else AppleColors.SystemBlue,
+                onClick = if (isCurrentProfileBoundToDevice) onClearProfileBinding else onBindProfileToDevice,
+            )
+        }
+        AppleSectionFooter("Automatically restores your preferred PEQ curve whenever you plug in your USB-C DAC or connect Bluetooth headphones.")
 
         Spacer(Modifier.height(22.dp))
 

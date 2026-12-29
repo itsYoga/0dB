@@ -63,6 +63,7 @@ object ZeroDbNative {
         acInterface: Int,
         featureUnitId: Int,
         uacVersion: Int,
+        targetQ88: Int,
         allInterfaces: IntArray,
         nonAudioInterfaces: IntArray,
     ): String

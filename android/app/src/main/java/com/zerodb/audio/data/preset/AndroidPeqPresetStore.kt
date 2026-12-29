@@ -8,10 +8,13 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Universal headphone, IEM, and TWS preset store.
- * Defaults strictly to Flat (Neutral · 0.0 dB) so every user and every headphone works cleanly out of the box.
+ * Universal offline headphone, IEM, and TWS preset store.
+ * Loads 100+ built-in profiles from `assets/autoeq_catalog.json` (zero INTERNET permission)
+ * and persists user custom presets, per-device auto-switch bindings, and DAC target gain.
  */
 class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
+
+    private val context = appContext.applicationContext
 
     companion object {
         private const val PREFS_NAME = "zerodb_prefs_v2"
@@ -20,9 +23,13 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         private const val KEY_GLOBAL_MIX = "global_mix_enabled"
         private const val KEY_CEILING_DB = "digital_ceiling_db"
         private const val KEY_NOTIF_CONTROLS = "notification_controls_enabled"
+        private const val KEY_AUTO_SWITCH = "auto_switch_by_device"
+        private const val KEY_AUTO_UNLOCK_USB = "auto_unlock_usb_on_plug"
+        private const val KEY_DAC_TARGET_GAIN = "dac_target_gain_db"
+        private const val KEY_DEVICE_BINDINGS = "device_profile_bindings_json"
         private const val KEY_CUSTOM_PRESETS = "custom_presets_json"
 
-        val BUILTIN_PRESETS: List<SavedPeqPreset> = listOf(
+        val FALLBACK_PRESETS: List<SavedPeqPreset> = listOf(
             SavedPeqPreset(
                 id = "flat_neutral",
                 name = "Flat (Neutral)",
@@ -35,134 +42,47 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
                 """.trimIndent(),
                 isBuiltIn = true,
             ),
-            SavedPeqPreset(
-                id = "harman_bass_tilt",
-                name = "Sub-Bass Lift",
-                category = "Reference",
-                subtitle = "+2.5 dB Sub-Bass · Clean Mids",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 90.0 Hz Gain 2.50 dB Q 0.71
-                    Filter 2: ON PK Fc 250.0 Hz Gain -0.80 dB Q 1.20
-                    Filter 3: ON HSC Fc 11000.0 Hz Gain 0.50 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
-            SavedPeqPreset(
-                id = "apple_airpods_pro_2",
-                name = "Apple AirPods Pro 2",
-                category = "Wireless / TWS",
-                subtitle = "Balanced Reference Target",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 85.0 Hz Gain -1.20 dB Q 0.71
-                    Filter 2: ON PK Fc 1800.0 Hz Gain 1.10 dB Q 1.80
-                    Filter 3: ON PK Fc 4800.0 Hz Gain -1.50 dB Q 3.00
-                    Filter 4: ON HSC Fc 11500.0 Hz Gain 1.20 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
-            SavedPeqPreset(
-                id = "sony_wh1000xm5",
-                name = "Sony WH-1000XM5",
-                category = "Over-Ear",
-                subtitle = "Tight Bass · Clear Vocals",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 110.0 Hz Gain -3.50 dB Q 0.71
-                    Filter 2: ON PK Fc 240.0 Hz Gain -2.40 dB Q 1.10
-                    Filter 3: ON PK Fc 2800.0 Hz Gain 2.20 dB Q 1.60
-                    Filter 4: ON HSC Fc 10000.0 Hz Gain 1.50 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
-            SavedPeqPreset(
-                id = "sennheiser_hd600",
-                name = "Sennheiser HD 600",
-                category = "Over-Ear",
-                subtitle = "Sub-Bass Extension",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 75.0 Hz Gain 4.20 dB Q 0.71
-                    Filter 2: ON PK Fc 180.0 Hz Gain -1.10 dB Q 1.10
-                    Filter 3: ON PK Fc 3500.0 Hz Gain -1.40 dB Q 2.60
-                    Filter 4: ON HSC Fc 12000.0 Hz Gain 1.00 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
-            SavedPeqPreset(
-                id = "sennheiser_ie600",
-                name = "Sennheiser IE 600",
-                category = "IEM",
-                subtitle = "Treble Tame · Vocal Balance",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 80.0 Hz Gain -1.20 dB Q 0.71
-                    Filter 2: ON PK Fc 1800.0 Hz Gain 1.20 dB Q 1.50
-                    Filter 3: ON PK Fc 7800.0 Hz Gain -3.20 dB Q 4.00
-                    Filter 4: ON HSC Fc 11500.0 Hz Gain -1.50 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
-            SavedPeqPreset(
-                id = "moondrop_blessing3",
-                name = "Moondrop Blessing 3",
-                category = "IEM",
-                subtitle = "Sub-Bass & Upper-Mid Smooth",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 95.0 Hz Gain 2.80 dB Q 0.71
-                    Filter 2: ON PK Fc 3100.0 Hz Gain -1.80 dB Q 2.10
-                    Filter 3: ON PK Fc 6200.0 Hz Gain -1.50 dB Q 3.50
-                    Filter 4: ON HSC Fc 12500.0 Hz Gain 1.00 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
-            SavedPeqPreset(
-                id = "truthear_hexa",
-                name = "Truthear HEXA",
-                category = "IEM",
-                subtitle = "Warm Tilt · Dynamic Bass",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 105.0 Hz Gain 3.20 dB Q 0.71
-                    Filter 2: ON PK Fc 2600.0 Hz Gain -1.00 dB Q 2.00
-                    Filter 3: ON HSC Fc 10000.0 Hz Gain 1.00 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
-            SavedPeqPreset(
-                id = "thieaudio_monarch_mk4_std",
-                name = "Thieaudio Monarch MKIV",
-                category = "IEM",
-                subtitle = "Standard Switch · Studio Neutral",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 85.0 Hz Gain 1.00 dB Q 0.71
-                    Filter 2: ON PK Fc 220.0 Hz Gain -0.60 dB Q 1.40
-                    Filter 3: ON PK Fc 2800.0 Hz Gain -1.00 dB Q 2.20
-                    Filter 4: ON PK Fc 5600.0 Hz Gain -0.80 dB Q 3.50
-                    Filter 5: ON HSC Fc 11000.0 Hz Gain 0.60 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
-            SavedPeqPreset(
-                id = "thieaudio_monarch_mk4_rumble",
-                name = "Thieaudio Monarch MKIV",
-                category = "IEM",
-                subtitle = "Rumble Switch · Bass Boosted",
-                parametricEqTxt = """
-                    Filter 1: ON LSC Fc 65.0 Hz Gain 0.50 dB Q 0.71
-                    Filter 2: ON PK Fc 250.0 Hz Gain -1.50 dB Q 1.20
-                    Filter 3: ON PK Fc 3200.0 Hz Gain 0.80 dB Q 2.00
-                    Filter 4: ON HSC Fc 12000.0 Hz Gain 0.50 dB Q 0.71
-                """.trimIndent(),
-                isBuiltIn = true,
-            ),
         )
     }
 
-    private val prefs = appContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private var cachedCatalog: List<SavedPeqPreset>? = null
+
+    override fun loadBuiltInCatalog(): List<SavedPeqPreset> {
+        cachedCatalog?.let { return it }
+        val loaded = try {
+            val raw = context.assets.open("autoeq_catalog.json").bufferedReader().use { it.readText() }
+            val arr = JSONArray(raw)
+            val list = ArrayList<SavedPeqPreset>(arr.length())
+            for (i in 0 until arr.length()) {
+                val obj = arr.getJSONObject(i)
+                list += SavedPeqPreset(
+                    id = obj.getString("id"),
+                    name = obj.getString("name"),
+                    category = obj.optString("category", "IEM"),
+                    subtitle = obj.optString("subtitle", "AutoEq Reference"),
+                    parametricEqTxt = obj.getString("eq"),
+                    isBuiltIn = true,
+                )
+            }
+            if (list.isNotEmpty()) list else FALLBACK_PRESETS
+        } catch (_: Exception) {
+            FALLBACK_PRESETS
+        }
+        cachedCatalog = loaded
+        return loaded
+    }
 
     override fun loadPreferences(): UserPreferencesSnapshot {
         val activeId = prefs.getString(KEY_ACTIVE_PRESET, "flat_neutral") ?: "flat_neutral"
-        // Default OFF on fresh install so launching 0dB never interferes with active Spotify/TIDAL audio
         val enabled = prefs.getBoolean(KEY_PEQ_ENABLED, false)
         val globalMix = prefs.getBoolean(KEY_GLOBAL_MIX, false)
         val ceiling = prefs.getFloat(KEY_CEILING_DB, 0.0f).toDouble()
         val notifControls = prefs.getBoolean(KEY_NOTIF_CONTROLS, false)
+        val autoSwitch = prefs.getBoolean(KEY_AUTO_SWITCH, true)
+        val autoUnlockUsb = prefs.getBoolean(KEY_AUTO_UNLOCK_USB, false)
+        val dacTargetGain = prefs.getFloat(KEY_DAC_TARGET_GAIN, 0.0f).coerceIn(-30f, 0f)
+        val bindings = parseDeviceBindings(prefs.getString(KEY_DEVICE_BINDINGS, "{}") ?: "{}")
         val customs = parseCustomPresets(prefs.getString(KEY_CUSTOM_PRESETS, "[]") ?: "[]")
 
         return UserPreferencesSnapshot(
@@ -171,6 +91,10 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
             globalMixEnabled = globalMix,
             digitalCeilingDb = ceiling,
             notificationControlsEnabled = notifControls,
+            autoSwitchByDevice = autoSwitch,
+            autoUnlockUsbOnPlug = autoUnlockUsb,
+            dacTargetGainDb = dacTargetGain,
+            deviceProfileMap = bindings,
             customPresets = customs,
         )
     }
@@ -181,6 +105,9 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         globalMixEnabled: Boolean,
         digitalCeilingDb: Double,
         notificationControlsEnabled: Boolean,
+        autoSwitchByDevice: Boolean,
+        autoUnlockUsbOnPlug: Boolean,
+        dacTargetGainDb: Float,
     ) {
         prefs.edit()
             .putString(KEY_ACTIVE_PRESET, activePresetId)
@@ -188,7 +115,22 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
             .putBoolean(KEY_GLOBAL_MIX, globalMixEnabled)
             .putFloat(KEY_CEILING_DB, digitalCeilingDb.toFloat())
             .putBoolean(KEY_NOTIF_CONTROLS, notificationControlsEnabled)
+            .putBoolean(KEY_AUTO_SWITCH, autoSwitchByDevice)
+            .putBoolean(KEY_AUTO_UNLOCK_USB, autoUnlockUsbOnPlug)
+            .putFloat(KEY_DAC_TARGET_GAIN, dacTargetGainDb.coerceIn(-30f, 0f))
             .apply()
+    }
+
+    override fun saveDeviceProfileBinding(deviceKey: String, presetId: String) {
+        val map = parseDeviceBindings(prefs.getString(KEY_DEVICE_BINDINGS, "{}") ?: "{}").toMutableMap()
+        map[deviceKey] = presetId
+        prefs.edit().putString(KEY_DEVICE_BINDINGS, serializeDeviceBindings(map)).apply()
+    }
+
+    override fun clearDeviceProfileBinding(deviceKey: String) {
+        val map = parseDeviceBindings(prefs.getString(KEY_DEVICE_BINDINGS, "{}") ?: "{}").toMutableMap()
+        map.remove(deviceKey)
+        prefs.edit().putString(KEY_DEVICE_BINDINGS, serializeDeviceBindings(map)).apply()
     }
 
     override fun saveCustomPreset(preset: SavedPeqPreset) {
@@ -200,6 +142,26 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
     override fun deleteCustomPreset(id: String) {
         val updated = loadPreferences().customPresets.filterNot { it.id == id }
         prefs.edit().putString(KEY_CUSTOM_PRESETS, serializeCustomPresets(updated)).apply()
+    }
+
+    private fun parseDeviceBindings(json: String): Map<String, String> {
+        val out = LinkedHashMap<String, String>()
+        try {
+            val obj = JSONObject(json)
+            val keys = obj.keys()
+            while (keys.hasNext()) {
+                val k = keys.next()
+                out[k] = obj.getString(k)
+            }
+        } catch (_: Exception) {
+        }
+        return out
+    }
+
+    private fun serializeDeviceBindings(map: Map<String, String>): String {
+        val obj = JSONObject()
+        for ((k, v) in map) obj.put(k, v)
+        return obj.toString()
     }
 
     private fun parseCustomPresets(json: String): List<SavedPeqPreset> {

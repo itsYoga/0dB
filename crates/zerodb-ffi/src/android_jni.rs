@@ -305,6 +305,7 @@ fn format_q88_db(raw: i16) -> String {
 }
 
 /// Executes the complete pure-usbfs reverse-detach -> claim-control -> unmute + SET_CUR -> release -> connect sequence.
+/// `target_q88` is signed 8.8 fixed-point dB (e.g., 0 = 0.0 dB, -1536 = -6.0 dB, -5120 = -20.0 dB).
 /// Returns a diagnostic string starting with `"OK:"` on success or `"ERR:"` on failure.
 #[no_mangle]
 pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbDacZeroDb<'local>(
@@ -314,6 +315,7 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbD
     ac_interface: jint,
     feature_unit_id: jint,
     uac_version: jint,
+    target_q88: jint,
     all_interfaces: jni::objects::JIntArray<'local>,
     non_audio_interfaces: jni::objects::JIntArray<'local>,
 ) -> jni::objects::JString<'local> {
@@ -349,22 +351,24 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbD
 
     let w_index = (((feature_unit_id as u16) << 8) | ((ac_interface as u16) & 0xFF)) as u16;
     let get_cur_req: u8 = if uac_version >= 2 { 0x01 } else { 0x81 };
+    let target_i16: i16 = target_q88.clamp(-15360, 0) as i16;
+    let target_bytes: [u8; 2] = target_i16.to_le_bytes();
 
     // Step 1: Try direct Device-recipient (0x20/0xA0) WITHOUT detaching kernel driver (zero dropout).
-    // Only accept if readback confirms the DAC actually accepted 0.0 dB (0x0000).
+    // Only accept if readback confirms the DAC actually accepted target gain within 1 dB step.
     let before_direct = read_uac_vol_raw(fd, 0xA0, get_cur_req, w_index);
-    let mut p_dl = [0x00u8, 0x00u8];
-    let mut p_dr = [0x00u8, 0x00u8];
+    let mut p_dl = target_bytes;
+    let mut p_dr = target_bytes;
     let d1 = usbfs_ctrl(fd, 0x20, 0x01, 0x0201, w_index, &mut p_dl);
     let d2 = usbfs_ctrl(fd, 0x20, 0x01, 0x0202, w_index, &mut p_dr);
     if d1 == 2 && d2 == 2 {
         if let Some(after_direct) = read_uac_vol_raw(fd, 0xA0, get_cur_req, w_index) {
-            if after_direct.abs() <= 256 {
+            if (after_direct as i32 - target_i16 as i32).abs() <= 256 {
                 let change = match before_direct {
                     Some(b) => format!("{} -> {}", format_q88_db(b), format_q88_db(after_direct)),
                     None => format_q88_db(after_direct),
                 };
-                return make_jstr(format!("OK:{change} unlocked (direct · zero dropout)"));
+                return make_jstr(format!("OK:{change} applied (direct · zero dropout)"));
             }
         }
     }
@@ -394,12 +398,12 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbD
         let mut unmute = [0x00u8];
         let _ = usbfs_ctrl(fd, 0x21, 0x01, 0x0100, w_index, &mut unmute);
 
-        let mut p_l = [0x00u8, 0x00u8];
-        let mut p_r = [0x00u8, 0x00u8];
+        let mut p_l = target_bytes;
+        let mut p_r = target_bytes;
         w_left = usbfs_ctrl(fd, 0x21, 0x01, 0x0201, w_index, &mut p_l);
         w_right = usbfs_ctrl(fd, 0x21, 0x01, 0x0202, w_index, &mut p_r);
         if w_left < 0 && w_right < 0 {
-            let mut p_m = [0x00u8, 0x00u8];
+            let mut p_m = target_bytes;
             w_master = usbfs_ctrl(fd, 0x21, 0x01, 0x0200, w_index, &mut p_m);
         }
 
@@ -423,10 +427,10 @@ pub extern "system" fn Java_com_zerodb_audio_audio_ZeroDbNative_nativeUnlockUsbD
         let gain_str = match (before_raw, after_raw) {
             (Some(b), Some(a)) => format!("{} -> {}", format_q88_db(b), format_q88_db(a)),
             (None, Some(a)) => format_q88_db(a),
-            _ => "0.0 dB".to_string(),
+            _ => format_q88_db(target_i16),
         };
         let status = if conn_rc >= 0 {
-            format!("OK:{gain_str} unlocked · driver restored")
+            format!("OK:{gain_str} applied · driver restored")
         } else {
             format!("OK:{gain_str} written · rebind err={conn_rc} ({detach_log}c={claim_status})")
         };

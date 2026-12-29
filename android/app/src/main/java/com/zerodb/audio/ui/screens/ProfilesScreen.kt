@@ -2,6 +2,7 @@ package com.zerodb.audio.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -46,32 +47,38 @@ import com.zerodb.audio.ui.icons.ZeroDbIcons
 import com.zerodb.audio.ui.theme.AppleColors
 
 /**
- * Universal Headphone, IEM & Wireless Profile Catalog (Apple HIG Inset Grouped Lists).
- * Defaults to Flat (Neutral) and supports importing any AutoEq / Squiglink profile.
+ * Offline Searchable AutoEq Headphone, IEM & Wireless Catalog (100+ profiles, zero network).
  */
 @Composable
 fun ProfilesScreen(
     allPresets: List<SavedPeqPreset>,
     activePresetId: String,
+    boundPresetIdForActiveDevice: String?,
+    activeOutputDeviceName: String,
     onSelectPreset: (SavedPeqPreset) -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
     onImportAutoEqTxt: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
+    var selectedCategory by remember { mutableStateOf("All") }
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
 
-    val filtered = remember(allPresets, query) {
-        allPresets.filter {
-            query.isBlank() ||
-                it.name.contains(query, true) ||
-                it.subtitle.contains(query, true) ||
-                it.category.contains(query, true)
+    val categories = listOf("All", "Saved", "IEM", "Over-Ear", "Wireless / TWS", "Reference")
+
+    val filtered = remember(allPresets, query, selectedCategory) {
+        allPresets.filter { preset ->
+            val catOk = selectedCategory == "All" || preset.category == selectedCategory
+            val qOk = query.isBlank() ||
+                preset.name.contains(query, true) ||
+                preset.subtitle.contains(query, true) ||
+                preset.category.contains(query, true)
+            catOk && qOk
         }
     }
 
     val grouped = remember(filtered) {
-        val order = listOf("Saved", "Reference", "Over-Ear", "IEM", "Wireless / TWS")
+        val order = listOf("Saved", "Reference", "IEM", "Over-Ear", "Wireless / TWS")
         filtered.groupBy { it.category }.entries.sortedBy { (cat, _) ->
             val i = order.indexOf(cat)
             if (i >= 0) i else 99
@@ -92,7 +99,14 @@ fun ProfilesScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.Bottom,
         ) {
-            Text("Profiles", style = MaterialTheme.typography.displaySmall)
+            Column {
+                Text("Profiles", style = MaterialTheme.typography.displaySmall)
+                Text(
+                    text = "${allPresets.size} offline AutoEq profiles · $activeOutputDeviceName",
+                    color = AppleColors.LabelSecondary,
+                    fontSize = 12.sp,
+                )
+            }
             Text(
                 text = "Import",
                 color = AppleColors.SystemBlue,
@@ -102,7 +116,7 @@ fun ProfilesScreen(
             )
         }
 
-        // Apple iOS Search Field
+        // Apple Search Field
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -115,7 +129,7 @@ fun ProfilesScreen(
             Spacer(Modifier.width(8.dp))
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
-                    Text("Search headphones, IEMs, AirPods...", color = AppleColors.LabelSecondary, fontSize = 15.sp)
+                    Text("Search 100+ IEMs, headphones, TWS...", color = AppleColors.LabelSecondary, fontSize = 15.sp)
                 }
                 BasicTextField(
                     value = query,
@@ -126,50 +140,98 @@ fun ProfilesScreen(
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
+            if (query.isNotEmpty()) {
+                Text(
+                    text = "Clear",
+                    color = AppleColors.SystemBlue,
+                    fontSize = 13.sp,
+                    modifier = Modifier.clickable { query = "" },
+                )
+            }
         }
 
-        Spacer(Modifier.height(20.dp))
+        Spacer(Modifier.height(12.dp))
 
-        grouped.forEach { (category, presets) ->
-            AppleSectionHeader(category)
-            AppleGroupedCard {
-                presets.forEachIndexed { idx, preset ->
-                    val isActive = preset.id == activePresetId
-                    AppleRow(
-                        title = preset.name,
-                        subtitle = preset.subtitle,
-                        onClick = { onSelectPreset(preset) },
-                        trailing = {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                if (!preset.isBuiltIn) {
-                                    Text(
-                                        text = "Delete",
-                                        color = AppleColors.SystemRed,
-                                        fontSize = 13.sp,
-                                        modifier = Modifier.clickable { onDeleteCustomPreset(preset.id) },
-                                    )
-                                }
-                                if (isActive) {
-                                    Text(
-                                        text = "✓",
-                                        color = AppleColors.SystemBlue,
-                                        fontSize = 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                    )
-                                }
-                            }
-                        },
+        // Category Filter Pills
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            categories.forEach { cat ->
+                val isSel = cat == selectedCategory
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSel) AppleColors.SystemBlue else AppleColors.SecondarySurface)
+                        .clickable { selectedCategory = cat }
+                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                ) {
+                    Text(
+                        text = cat,
+                        color = if (isSel) AppleColors.SystemBackground else AppleColors.LabelSecondary,
+                        fontSize = 13.sp,
+                        fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                     )
-                    if (idx < presets.lastIndex) AppleInsetDivider()
                 }
             }
-            Spacer(Modifier.height(20.dp))
         }
 
-        AppleSectionFooter("Don't see your headphones? Tap Import to paste any ParametricEQ.txt from AutoEq.app or Squiglink.")
+        Spacer(Modifier.height(18.dp))
+
+        if (grouped.isEmpty()) {
+            AppleGroupedCard {
+                AppleRow(
+                    title = "No matching profiles",
+                    subtitle = "Try another keyword or tap Import to paste any ParametricEQ.txt",
+                )
+            }
+            Spacer(Modifier.height(20.dp))
+        } else {
+            grouped.forEach { (category, presets) ->
+                AppleSectionHeader("$category (${presets.size})")
+                AppleGroupedCard {
+                    presets.forEachIndexed { idx, preset ->
+                        val isActive = preset.id == activePresetId
+                        val isBoundToCurrent = preset.id == boundPresetIdForActiveDevice
+                        val sub = if (isBoundToCurrent) "${preset.subtitle} · Auto-linked" else preset.subtitle
+                        AppleRow(
+                            title = preset.name,
+                            subtitle = sub,
+                            onClick = { onSelectPreset(preset) },
+                            trailing = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    if (!preset.isBuiltIn) {
+                                        Text(
+                                            text = "Delete",
+                                            color = AppleColors.SystemRed,
+                                            fontSize = 13.sp,
+                                            modifier = Modifier.clickable { onDeleteCustomPreset(preset.id) },
+                                        )
+                                    }
+                                    if (isActive) {
+                                        Text(
+                                            text = "✓",
+                                            color = AppleColors.SystemBlue,
+                                            fontSize = 18.sp,
+                                            fontWeight = FontWeight.Bold,
+                                        )
+                                    }
+                                }
+                            },
+                        )
+                        if (idx < presets.lastIndex) AppleInsetDivider()
+                    }
+                }
+                Spacer(Modifier.height(20.dp))
+            }
+        }
+
+        AppleSectionFooter("100% offline catalog with zero internet permission. Tap Import to paste any ParametricEQ.txt from AutoEq.app or Squiglink.")
         Spacer(Modifier.height(24.dp))
     }
 

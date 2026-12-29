@@ -46,6 +46,7 @@ class AndroidUsbDacAdapter(appContext: Context) : UsbDacPort {
     }
 
     override suspend fun unlockConnectedDacToZeroDb(
+        targetGainDb: Float,
         pauseExternalPlayback: () -> Unit,
         resumeExternalPlayback: () -> Unit,
         onStatusUpdate: (String) -> Unit,
@@ -55,6 +56,7 @@ class AndroidUsbDacAdapter(appContext: Context) : UsbDacPort {
         val res = volumeController.unlockToZeroDb(
             usbManager = usbManager,
             device = dev,
+            targetGainDb = targetGainDb,
             pauseExternalPlayback = pauseExternalPlayback,
             resumeExternalPlayback = resumeExternalPlayback,
             onStatusUpdate = onStatusUpdate,

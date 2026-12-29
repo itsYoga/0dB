@@ -1,12 +1,17 @@
 package com.zerodb.audio.presentation
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
+import com.zerodb.audio.data.audio.AndroidAudioRoutingMonitor
 import com.zerodb.audio.data.audio.AndroidSystemEqAdapter
 import com.zerodb.audio.data.media.AndroidMediaObserverAdapter
 import com.zerodb.audio.data.preset.AndroidPeqPresetStore
 import com.zerodb.audio.data.usb.AndroidUsbDacAdapter
+import com.zerodb.audio.domain.port.AudioRoutingPort
 import com.zerodb.audio.domain.port.MediaObserverPort
 import com.zerodb.audio.domain.port.PeqPresetStorePort
 import com.zerodb.audio.domain.port.SystemEqPort
@@ -22,7 +27,6 @@ import kotlinx.coroutines.launch
 
 /**
  * Application-scoped manual Dependency Injection container.
- * Shares `audioController` across MainActivity, Quick Settings Tiles, Notification Shade Service, and Glance Widget.
  */
 class ZeroDbAppContainer(appContext: Context) {
     private val context = appContext.applicationContext
@@ -30,6 +34,7 @@ class ZeroDbAppContainer(appContext: Context) {
 
     val systemEq: SystemEqPort by lazy { AndroidSystemEqAdapter() }
     val usbDac: UsbDacPort by lazy { AndroidUsbDacAdapter(context) }
+    val audioRouting: AudioRoutingPort by lazy { AndroidAudioRoutingMonitor(context) }
     val presetStore: PeqPresetStorePort by lazy { AndroidPeqPresetStore(context) }
     val mediaObserver: MediaObserverPort by lazy { AndroidMediaObserverAdapter(context) }
 
@@ -37,8 +42,15 @@ class ZeroDbAppContainer(appContext: Context) {
         ZeroDbAudioController(
             systemEq = systemEq,
             usbDac = usbDac,
+            audioRouting = audioRouting,
             presetStore = presetStore,
             mediaObserver = mediaObserver,
+            canAutoUnlockUsbInBackground = {
+                ContextCompat.checkSelfPermission(
+                    context,
+                    Manifest.permission.RECORD_AUDIO,
+                ) == PackageManager.PERMISSION_GRANTED
+            },
             onExternalSurfacesChanged = { engineState ->
                 QuickSettingsHelper.requestTileRefresh(context)
                 ZeroDbCompanionService.syncNotificationIfRunning(context)

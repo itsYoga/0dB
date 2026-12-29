@@ -59,6 +59,7 @@ class UsbDacVolumeController(private val context: Context) {
     suspend fun unlockToZeroDb(
         usbManager: UsbManager,
         device: UsbDevice,
+        targetGainDb: Float = 0.0f,
         pauseExternalPlayback: () -> Unit = {},
         resumeExternalPlayback: () -> Unit = {},
         onStatusUpdate: (String) -> Unit = {},
@@ -98,7 +99,8 @@ class UsbDacVolumeController(private val context: Context) {
                 delay(AUDIOFLINGER_STANDBY_DRAIN_MS)
             }
 
-            onStatusUpdate("Unlocking USB DAC hardware gain to 0.0 dB…")
+            val targetLabel = "%.1f dB".format(targetGainDb.coerceIn(-30f, 0f))
+            onStatusUpdate("Applying USB DAC hardware gain ($targetLabel)…")
             val connection = usbManager.openDevice(device)
                 ?: return@withContext UnlockResult(false, null, false, "Failed to open USB device")
 
@@ -114,14 +116,16 @@ class UsbDacVolumeController(private val context: Context) {
                 val allInterfaceIds = collectUniqueAllInterfaceIds(device)
                 val nonAudioInterfaceIds = collectNonAudioInterfaceIds(device)
 
-                // Mandatory Anti-Blast Guard BEFORE unlocking DAC hardware gain
-                attenuated = enforceSafeSystemVolume(audioManager)
+                // Mandatory Anti-Blast Guard BEFORE raising DAC hardware gain above -12 dB
+                attenuated = if (targetGainDb > -12.0f) enforceSafeSystemVolume(audioManager) else false
+                val targetQ88 = kotlin.math.round(targetGainDb.coerceIn(-30f, 0f) * 256f).toInt()
 
                 resultStr = ZeroDbNative.nativeUnlockUsbDacZeroDb(
                     fd = connection.fileDescriptor,
                     acInterface = target.acInterfaceNumber,
                     featureUnitId = target.featureUnitId,
                     uacVersion = target.uacVersion.numeric,
+                    targetQ88 = targetQ88,
                     allInterfaces = allInterfaceIds,
                     nonAudioInterfaces = nonAudioInterfaceIds,
                 )
@@ -137,7 +141,7 @@ class UsbDacVolumeController(private val context: Context) {
                 }
                 UnlockResult(
                     success = true,
-                    appliedDb = 0.0f,
+                    appliedDb = targetGainDb.coerceIn(-30f, 0f),
                     systemVolumeAttenuated = attenuated,
                     message = resultStr.removePrefix("OK:"),
                 )

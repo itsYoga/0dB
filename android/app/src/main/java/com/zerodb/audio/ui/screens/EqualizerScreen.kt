@@ -2,7 +2,9 @@ package com.zerodb.audio.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -56,12 +58,15 @@ fun EqualizerScreen(
     selectedBandId: Int?,
     activeProfileName: String,
     peqEnabled: Boolean,
+    temporaryAbBypass: Boolean,
     autoPreampDb: Double,
     onSelectBand: (Int) -> Unit,
     onUpdateBand: (PeqBandUi) -> Unit,
     onAddBand: () -> Unit,
     onDeleteBand: (Int) -> Unit,
     onResetFlat: () -> Unit,
+    onSetTemporaryAbBypass: (Boolean) -> Unit,
+    onExportAutoEqTxt: () -> Unit,
     onImportAutoEqTxt: (String) -> Unit,
     onSaveCustomPreset: (String) -> Unit,
 ) {
@@ -87,18 +92,25 @@ fun EqualizerScreen(
             verticalAlignment = Alignment.Bottom,
         ) {
             Text("Equalizer", style = MaterialTheme.typography.displaySmall)
-            Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Text(
+                    text = "Export",
+                    color = AppleColors.SystemBlue,
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.clickable(onClick = onExportAutoEqTxt),
+                )
                 Text(
                     text = "Import",
                     color = AppleColors.SystemBlue,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable { showImportDialog = true },
                 )
                 Text(
                     text = "Save",
                     color = AppleColors.SystemBlue,
-                    fontSize = 16.sp,
+                    fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier.clickable { showSaveDialog = true },
                 )
@@ -110,7 +122,7 @@ fun EqualizerScreen(
             PeqGraphCanvas(
                 bands = bands,
                 selectedBandId = selectedBand?.id,
-                enabled = peqEnabled,
+                enabled = peqEnabled && !temporaryAbBypass,
                 onSelectBand = onSelectBand,
                 onUpdateBand = { id, newFreq, newGain ->
                     val b = bands.firstOrNull { it.id == id } ?: return@PeqGraphCanvas
@@ -120,15 +132,45 @@ fun EqualizerScreen(
             AppleInsetDivider()
             AppleRow(
                 title = activeProfileName,
-                subtitle = "Auto Preamp ${"%.1f".format(autoPreampDb)} dB (1.0 dB headroom)",
+                subtitle = if (temporaryAbBypass) "A/B Compare · Hearing Original (Bypassed)" else "Auto Preamp ${"%.1f".format(autoPreampDb)} dB (1.0 dB headroom)",
                 trailing = {
-                    Text(
-                        text = "Reset",
-                        color = AppleColors.SystemBlue,
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.clickable(onClick = onResetFlat),
-                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (temporaryAbBypass) AppleColors.SystemBlue else AppleColors.TertiaryFill)
+                                .pointerInput(Unit) {
+                                    detectTapGestures(
+                                        onPress = {
+                                            onSetTemporaryAbBypass(true)
+                                            try {
+                                                tryAwaitRelease()
+                                            } finally {
+                                                onSetTemporaryAbBypass(false)
+                                            }
+                                        },
+                                    )
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                        ) {
+                            Text(
+                                text = if (temporaryAbBypass) "ORIGINAL" else "Hold A/B",
+                                color = if (temporaryAbBypass) AppleColors.SystemBackground else AppleColors.LabelPrimary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                        }
+                        Text(
+                            text = "Reset",
+                            color = AppleColors.SystemBlue,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.clickable(onClick = onResetFlat),
+                        )
+                    }
                 },
             )
         }

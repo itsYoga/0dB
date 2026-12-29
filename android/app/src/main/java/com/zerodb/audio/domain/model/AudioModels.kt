@@ -46,11 +46,28 @@ data class SavedPeqPreset(
     val isBuiltIn: Boolean,
 )
 
+enum class OutputDeviceKind {
+    USB_DAC,
+    BLUETOOTH,
+    WIRED_HEADSET,
+    SPEAKER,
+}
+
+data class ActiveOutputDevice(
+    val key: String,
+    val displayName: String,
+    val kind: OutputDeviceKind,
+)
+
 data class UserPreferencesSnapshot(
     val activePresetId: String,
     val peqEnabled: Boolean,
     val globalMixEnabled: Boolean,
     val digitalCeilingDb: Double,
     val notificationControlsEnabled: Boolean = false,
+    val autoSwitchByDevice: Boolean = true,
+    val autoUnlockUsbOnPlug: Boolean = false,
+    val dacTargetGainDb: Float = 0.0f,
+    val deviceProfileMap: Map<String, String> = emptyMap(),
     val customPresets: List<SavedPeqPreset>,
 )

@@ -1,10 +1,12 @@
 package com.zerodb.audio.presentation
 
 import com.zerodb.audio.data.audio.AndroidSystemEqAdapter
-import com.zerodb.audio.data.preset.AndroidPeqPresetStore
+import com.zerodb.audio.domain.model.ActiveOutputDevice
 import com.zerodb.audio.domain.model.DacDeviceInfo
+import com.zerodb.audio.domain.model.OutputDeviceKind
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.model.SystemEqStatus
+import com.zerodb.audio.domain.port.AudioRoutingPort
 import com.zerodb.audio.domain.port.MediaObserverPort
 import com.zerodb.audio.domain.port.PeqPresetStorePort
 import com.zerodb.audio.domain.port.SystemEqPort
@@ -18,6 +20,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
@@ -30,8 +33,13 @@ import kotlinx.coroutines.launch
  */
 data class ZeroDbEngineState(
     val peqEnabled: Boolean = false,
+    val temporaryAbBypass: Boolean = false,
     val globalMixEnabled: Boolean = false,
     val notificationControlsEnabled: Boolean = false,
+    val autoSwitchByDevice: Boolean = true,
+    val autoUnlockUsbOnPlug: Boolean = false,
+    val activeOutputDevice: ActiveOutputDevice = ActiveOutputDevice("speaker:builtin", "Phone Speaker", OutputDeviceKind.SPEAKER),
+    val deviceProfileMap: Map<String, String> = emptyMap(),
     val eqStatus: SystemEqStatus = SystemEqStatus(
         attachedAppName = null,
         activeSessionId = null,
@@ -44,6 +52,7 @@ data class ZeroDbEngineState(
     val usbDeviceVariantBadge: String? = null,
     val usbStatusDetail: String = "Connect Apple USB-C Adapter or external UAC DAC",
     val dacUnlockedZeroDb: Boolean = false,
+    val dacTargetGainDb: Float = 0.0f,
     val isUnlockingDac: Boolean = false,
     val digitalCeilingDb: Double = 0.0,
     val allPresets: List<SavedPeqPreset> = emptyList(),
@@ -56,14 +65,14 @@ data class ZeroDbEngineState(
 
 /**
  * Application-scoped audio & USB DAC controller (Single Source of Truth).
- * Survives Activity destruction so Quick Settings Tiles and Notification Shade actions
- * stay 100% synchronized with the live DynamicsProcessing instance and USB DAC state.
  */
 class ZeroDbAudioController(
     private val systemEq: SystemEqPort,
     private val usbDac: UsbDacPort,
+    private val audioRouting: AudioRoutingPort,
     private val presetStore: PeqPresetStorePort,
     private val mediaObserver: MediaObserverPort,
+    private val canAutoUnlockUsbInBackground: () -> Boolean,
     private val onExternalSurfacesChanged: (ZeroDbEngineState) -> Unit,
     private val onNotificationControlsToggled: (Boolean) -> Unit,
 ) {
@@ -75,9 +84,12 @@ class ZeroDbAudioController(
     @Volatile
     var isExternalMediaPlaying: Boolean = false
 
+    private var lastObservedDeviceKey: String? = null
+
     init {
         restorePreferences()
         refreshConnectedUsbDac()
+        observeOutputRouting()
     }
 
     private fun notifySurfaces() {
@@ -86,9 +98,12 @@ class ZeroDbAudioController(
 
     private fun restorePreferences() {
         val snap = presetStore.loadPreferences()
-        val combined = snap.customPresets + AndroidPeqPresetStore.BUILTIN_PRESETS
+        val catalog = presetStore.loadBuiltInCatalog()
+        val combined = snap.customPresets + catalog
         val activePreset = combined.firstOrNull { it.id == snap.activePresetId } ?: combined.first()
         val bands = PeqMath.parseParametricEqTxt(activePreset.parametricEqTxt)
+        val initialDev = audioRouting.currentOutputDevice()
+        lastObservedDeviceKey = initialDev.key
 
         systemEq.setGlobalMixFallback(snap.globalMixEnabled)
         val preamp = computeAutoPreampDb(bands)
@@ -104,6 +119,11 @@ class ZeroDbAudioController(
                 peqEnabled = snap.peqEnabled,
                 globalMixEnabled = snap.globalMixEnabled,
                 notificationControlsEnabled = snap.notificationControlsEnabled,
+                autoSwitchByDevice = snap.autoSwitchByDevice,
+                autoUnlockUsbOnPlug = snap.autoUnlockUsbOnPlug,
+                dacTargetGainDb = snap.dacTargetGainDb,
+                activeOutputDevice = initialDev,
+                deviceProfileMap = snap.deviceProfileMap,
                 digitalCeilingDb = snap.digitalCeilingDb,
                 allPresets = combined,
                 activePresetId = activePreset.id,
@@ -117,8 +137,41 @@ class ZeroDbAudioController(
         notifySurfaces()
     }
 
+    private fun observeOutputRouting() {
+        scope.launch {
+            audioRouting.observeActiveOutputDevice().collectLatest { device ->
+                val changed = lastObservedDeviceKey != null && lastObservedDeviceKey != device.key
+                lastObservedDeviceKey = device.key
+                _state.update { it.copy(activeOutputDevice = device) }
+
+                if (changed) {
+                    val s = _state.value
+                    if (s.autoSwitchByDevice) {
+                        val boundId = s.deviceProfileMap[device.key]
+                        if (boundId != null) {
+                            val preset = s.allPresets.firstOrNull { it.id == boundId }
+                            if (preset != null && preset.id != s.activePresetId) {
+                                selectPreset(preset)
+                            }
+                        } else if (device.kind == OutputDeviceKind.SPEAKER && s.activePresetId != "flat_neutral") {
+                            resetToFlat()
+                        }
+                    }
+
+                    if (device.kind == OutputDeviceKind.USB_DAC) {
+                        refreshConnectedUsbDac()
+                        if (_state.value.autoUnlockUsbOnPlug && canAutoUnlockUsbInBackground() && usbDac.hasPermissionForConnectedDac()) {
+                            unlockConnectedDac()
+                        }
+                    }
+                }
+                notifySurfaces()
+            }
+        }
+    }
+
     // =========================================================================
-    // System-Wide PEQ & Audio Session Hooks
+    // System-Wide PEQ, Hold-to-Compare A/B, & Device Bindings
     // =========================================================================
 
     fun onAudioSessionOpened(sessionId: Int, packageName: String?) {
@@ -133,13 +186,22 @@ class ZeroDbAudioController(
     }
 
     fun setPeqEnabled(enabled: Boolean) {
-        _state.update { it.copy(peqEnabled = enabled) }
+        _state.update { it.copy(peqEnabled = enabled, temporaryAbBypass = false) }
         pushEqToSystem(_state.value.peqBands)
         persistState()
     }
 
     fun togglePeqEnabled() {
         setPeqEnabled(!_state.value.peqEnabled)
+    }
+
+    /**
+     * Momentary Hold-to-Compare A/B bypass without altering saved preferences.
+     */
+    fun setTemporaryAbBypass(bypassed: Boolean) {
+        if (_state.value.temporaryAbBypass == bypassed) return
+        _state.update { it.copy(temporaryAbBypass = bypassed) }
+        pushEqToSystem(_state.value.peqBands)
     }
 
     fun setGlobalMixEnabled(enabled: Boolean) {
@@ -156,6 +218,29 @@ class ZeroDbAudioController(
         notifySurfaces()
     }
 
+    fun setAutoSwitchByDevice(enabled: Boolean) {
+        _state.update { it.copy(autoSwitchByDevice = enabled) }
+        persistState()
+    }
+
+    fun setAutoUnlockUsbOnPlug(enabled: Boolean) {
+        _state.update { it.copy(autoUnlockUsbOnPlug = enabled) }
+        persistState()
+    }
+
+    fun bindCurrentProfileToActiveDevice() {
+        val s = _state.value
+        val devKey = s.activeOutputDevice.key
+        presetStore.saveDeviceProfileBinding(devKey, s.activePresetId)
+        _state.update { it.copy(deviceProfileMap = it.deviceProfileMap + (devKey to s.activePresetId)) }
+    }
+
+    fun clearBindingForActiveDevice() {
+        val devKey = _state.value.activeOutputDevice.key
+        presetStore.clearDeviceProfileBinding(devKey)
+        _state.update { it.copy(deviceProfileMap = it.deviceProfileMap - devKey) }
+    }
+
     fun setDigitalCeilingDb(db: Double) {
         _state.update { it.copy(digitalCeilingDb = db) }
         pushEqToSystem(_state.value.peqBands)
@@ -163,10 +248,16 @@ class ZeroDbAudioController(
     }
 
     // =========================================================================
-    // USB-C DAC Hardware Gain Unlock & Variant Detection
+    // USB-C DAC Hardware Gain Unlock & Slider (-30.0 dB .. 0.0 dB)
     // =========================================================================
 
     fun hasUsbPermission(): Boolean = usbDac.hasPermissionForConnectedDac()
+
+    fun setDacTargetGainDb(db: Float) {
+        val clamped = db.coerceIn(-30f, 0f)
+        _state.update { it.copy(dacTargetGainDb = clamped) }
+        persistState()
+    }
 
     fun refreshConnectedUsbDac() {
         val dev = usbDac.scanConnectedDac()
@@ -176,7 +267,7 @@ class ZeroDbAudioController(
                     usbConnected = true,
                     usbDeviceName = dev.name,
                     usbDeviceVariantBadge = detectVariantBadge(dev),
-                    usbStatusDetail = if (s.dacUnlockedZeroDb) s.usbStatusDetail else "Connected · Ready to unlock hardware gain to 0 dB",
+                    usbStatusDetail = if (s.dacUnlockedZeroDb) s.usbStatusDetail else "Connected · Ready to apply hardware gain",
                 )
             } else {
                 s.copy(
@@ -238,12 +329,14 @@ class ZeroDbAudioController(
 
     private fun unlockConnectedDac() {
         if (_state.value.isUnlockingDac) return
+        val targetGain = _state.value.dacTargetGainDb
         _state.update { it.copy(isUnlockingDac = true) }
         notifySurfaces()
 
         scope.launch {
             try {
                 val outcome = usbDac.unlockConnectedDacToZeroDb(
+                    targetGainDb = targetGain,
                     pauseExternalPlayback = {
                         if (isExternalMediaPlaying) {
                             mediaObserver.sendPlayPause()
@@ -284,7 +377,7 @@ class ZeroDbAudioController(
     }
 
     // =========================================================================
-    // Parametric EQ & Profile Management
+    // Parametric EQ, Profile Catalog, & AutoEq Export
     // =========================================================================
 
     fun selectBand(id: Int) {
@@ -313,7 +406,7 @@ class ZeroDbAudioController(
     }
 
     fun resetToFlat() {
-        val flat = AndroidPeqPresetStore.BUILTIN_PRESETS.first { it.id == "flat_neutral" }
+        val flat = _state.value.allPresets.firstOrNull { it.id == "flat_neutral" } ?: return
         selectPreset(flat)
     }
 
@@ -331,9 +424,6 @@ class ZeroDbAudioController(
         persistState()
     }
 
-    /**
-     * One-tap profile cycling for the Notification Shade action button.
-     */
     fun cycleNextProfile() {
         val list = _state.value.allPresets
         if (list.isEmpty()) return
@@ -354,7 +444,7 @@ class ZeroDbAudioController(
             isBuiltIn = false,
         )
         presetStore.saveCustomPreset(preset)
-        val refreshed = presetStore.loadPreferences().customPresets + AndroidPeqPresetStore.BUILTIN_PRESETS
+        val refreshed = presetStore.loadPreferences().customPresets + presetStore.loadBuiltInCatalog()
         _state.update {
             it.copy(
                 allPresets = refreshed,
@@ -368,7 +458,7 @@ class ZeroDbAudioController(
 
     fun deleteCustomPreset(id: String) {
         presetStore.deleteCustomPreset(id)
-        val refreshed = presetStore.loadPreferences().customPresets + AndroidPeqPresetStore.BUILTIN_PRESETS
+        val refreshed = presetStore.loadPreferences().customPresets + presetStore.loadBuiltInCatalog()
         _state.update { it.copy(allPresets = refreshed) }
     }
 
@@ -385,12 +475,22 @@ class ZeroDbAudioController(
         pushEqToSystem(parsed)
     }
 
+    fun buildExportParametricEqTxt(): String {
+        val s = _state.value
+        val header = buildString {
+            appendLine("# 0dB Parametric EQ Export — ${s.activeProfileName}")
+            appendLine("Preamp: %.1f dB".format(s.autoPreampDb))
+        }
+        return header + PeqMath.toParametricEqTxt(s.peqBands)
+    }
+
     private fun pushEqToSystem(bands: List<PeqBandUi>) {
         val preamp = computeAutoPreampDb(bands)
         val gains31 = sampleIso31Gains(bands)
         val s = _state.value
+        val effectiveEnabled = s.peqEnabled && !s.temporaryAbBypass
         val status = systemEq.applyParametricCurve(
-            enabled = s.peqEnabled,
+            enabled = effectiveEnabled,
             preampDb = preamp,
             ceilingDb = s.digitalCeilingDb,
             bandGains31Db = gains31,
@@ -431,6 +531,9 @@ class ZeroDbAudioController(
             globalMixEnabled = s.globalMixEnabled,
             digitalCeilingDb = s.digitalCeilingDb,
             notificationControlsEnabled = s.notificationControlsEnabled,
+            autoSwitchByDevice = s.autoSwitchByDevice,
+            autoUnlockUsbOnPlug = s.autoUnlockUsbOnPlug,
+            dacTargetGainDb = s.dacTargetGainDb,
         )
     }
 }

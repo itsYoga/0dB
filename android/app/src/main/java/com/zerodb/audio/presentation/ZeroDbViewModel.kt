@@ -60,13 +60,20 @@ class ZeroDbViewModel(
                 _uiState.update { cur ->
                     cur.copy(
                         peqEnabled = eng.peqEnabled,
+                        temporaryAbBypass = eng.temporaryAbBypass,
                         globalMixEnabled = eng.globalMixEnabled,
                         notificationControlsEnabled = eng.notificationControlsEnabled,
+                        autoSwitchByDevice = eng.autoSwitchByDevice,
+                        autoUnlockUsbOnPlug = eng.autoUnlockUsbOnPlug,
+                        activeOutputDevice = eng.activeOutputDevice,
+                        deviceProfileMap = eng.deviceProfileMap,
                         eqStatus = eng.eqStatus,
+                        usbConnected = eng.usbConnected,
                         usbDeviceName = eng.usbDeviceName,
                         usbDeviceVariantBadge = eng.usbDeviceVariantBadge,
                         usbStatusDetail = eng.usbStatusDetail,
                         dacUnlockedZeroDb = eng.dacUnlockedZeroDb,
+                        dacTargetGainDb = eng.dacTargetGainDb,
                         digitalCeilingDb = eng.digitalCeilingDb,
                         allPresets = eng.allPresets,
                         activePresetId = eng.activePresetId,
@@ -165,9 +172,16 @@ class ZeroDbViewModel(
     fun onAudioSessionOpened(sessionId: Int, packageName: String?) = controller.onAudioSessionOpened(sessionId, packageName)
     fun onAudioSessionClosed(sessionId: Int) = controller.onAudioSessionClosed(sessionId)
     fun setPeqEnabled(enabled: Boolean) = controller.setPeqEnabled(enabled)
+    fun setTemporaryAbBypass(bypassed: Boolean) = controller.setTemporaryAbBypass(bypassed)
     fun setGlobalMixEnabled(enabled: Boolean) = controller.setGlobalMixEnabled(enabled)
     fun setNotificationControlsEnabled(enabled: Boolean) = controller.setNotificationControlsEnabled(enabled)
+    fun setAutoSwitchByDevice(enabled: Boolean) = controller.setAutoSwitchByDevice(enabled)
+    fun setAutoUnlockUsbOnPlug(enabled: Boolean) = controller.setAutoUnlockUsbOnPlug(enabled)
+    fun bindCurrentProfileToActiveDevice() = controller.bindCurrentProfileToActiveDevice()
+    fun clearBindingForActiveDevice() = controller.clearBindingForActiveDevice()
+    fun setDacTargetGainDb(db: Float) = controller.setDacTargetGainDb(db)
     fun setDigitalCeilingDb(db: Double) = controller.setDigitalCeilingDb(db)
+    fun buildExportParametricEqTxt(): String = controller.buildExportParametricEqTxt()
 
     fun refreshConnectedUsbDac() = controller.refreshConnectedUsbDac()
     fun onUsbDetached() = controller.onUsbDetached()

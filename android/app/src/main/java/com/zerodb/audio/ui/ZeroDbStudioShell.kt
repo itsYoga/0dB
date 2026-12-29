@@ -48,6 +48,7 @@ fun ZeroDbStudioShell(
     onToggleNotificationControls: (Boolean) -> Unit,
     onAddPeqQuickTile: () -> Unit,
     onAddDacQuickTile: () -> Unit,
+    onShareExportTxt: (String) -> Unit,
 ) {
     Scaffold(
         containerColor = AppleColors.SystemBackground,
@@ -64,6 +65,7 @@ fun ZeroDbStudioShell(
                 .statusBarsPadding()
                 .padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
+            val boundIdForCurrent = state.deviceProfileMap[state.activeOutputDevice.key]
             when (state.activeTab) {
                 AppTab.SOUND -> SoundScreen(
                     hasNotificationAccess = state.hasNotificationAccess,
@@ -71,13 +73,19 @@ fun ZeroDbStudioShell(
                     peqEnabled = state.peqEnabled,
                     globalMixEnabled = state.globalMixEnabled,
                     notificationControlsEnabled = state.notificationControlsEnabled,
+                    autoSwitchByDevice = state.autoSwitchByDevice,
+                    autoUnlockUsbOnPlug = state.autoUnlockUsbOnPlug,
+                    activeOutputDeviceName = state.activeOutputDevice.displayName,
+                    isCurrentProfileBoundToDevice = boundIdForCurrent == state.activePresetId,
                     activeProfileName = state.activeProfileName,
                     autoPreampDb = state.autoPreampDb,
                     eqStatus = state.eqStatus,
+                    usbConnected = state.usbConnected,
                     usbDeviceName = state.usbDeviceName,
                     usbDeviceVariantBadge = state.usbDeviceVariantBadge,
                     usbStatusDetail = state.usbStatusDetail,
                     dacUnlockedZeroDb = state.dacUnlockedZeroDb,
+                    dacTargetGainDb = state.dacTargetGainDb,
                     digitalCeilingDb = state.digitalCeilingDb,
                     onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
                     onMediaPlayPause = viewModel::sendMediaPlayPause,
@@ -86,6 +94,11 @@ fun ZeroDbStudioShell(
                     onTogglePeqEnabled = viewModel::setPeqEnabled,
                     onToggleGlobalMix = viewModel::setGlobalMixEnabled,
                     onToggleNotificationControls = onToggleNotificationControls,
+                    onToggleAutoSwitchByDevice = viewModel::setAutoSwitchByDevice,
+                    onToggleAutoUnlockUsbOnPlug = viewModel::setAutoUnlockUsbOnPlug,
+                    onBindProfileToDevice = viewModel::bindCurrentProfileToActiveDevice,
+                    onClearProfileBinding = viewModel::clearBindingForActiveDevice,
+                    onSetDacTargetGainDb = viewModel::setDacTargetGainDb,
                     onAddPeqQuickTile = onAddPeqQuickTile,
                     onAddDacQuickTile = onAddDacQuickTile,
                     onOpenProfiles = { viewModel.selectTab(AppTab.PROFILES) },
@@ -100,12 +113,15 @@ fun ZeroDbStudioShell(
                     selectedBandId = state.selectedBandId,
                     activeProfileName = state.activeProfileName,
                     peqEnabled = state.peqEnabled,
+                    temporaryAbBypass = state.temporaryAbBypass,
                     autoPreampDb = state.autoPreampDb,
                     onSelectBand = viewModel::selectBand,
                     onUpdateBand = viewModel::updateBand,
                     onAddBand = viewModel::addBand,
                     onDeleteBand = viewModel::deleteBand,
                     onResetFlat = viewModel::resetToFlat,
+                    onSetTemporaryAbBypass = viewModel::setTemporaryAbBypass,
+                    onExportAutoEqTxt = { onShareExportTxt(viewModel.buildExportParametricEqTxt()) },
                     onImportAutoEqTxt = viewModel::importAutoEqTxt,
                     onSaveCustomPreset = viewModel::saveCurrentAsCustomPreset,
                 )
@@ -113,6 +129,8 @@ fun ZeroDbStudioShell(
                 AppTab.PROFILES -> ProfilesScreen(
                     allPresets = state.allPresets,
                     activePresetId = state.activePresetId,
+                    boundPresetIdForActiveDevice = boundIdForCurrent,
+                    activeOutputDeviceName = state.activeOutputDevice.displayName,
                     onSelectPreset = { preset ->
                         viewModel.selectPreset(preset)
                         viewModel.selectTab(AppTab.SOUND)

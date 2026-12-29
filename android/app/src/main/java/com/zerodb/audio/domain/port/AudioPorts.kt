@@ -1,5 +1,6 @@
 package com.zerodb.audio.domain.port
 
+import com.zerodb.audio.domain.model.ActiveOutputDevice
 import com.zerodb.audio.domain.model.DacDeviceInfo
 import com.zerodb.audio.domain.model.DacUnlockOutcome
 import com.zerodb.audio.domain.model.ExternalNowPlaying
@@ -30,21 +31,33 @@ interface UsbDacPort {
     fun hasPermissionForConnectedDac(): Boolean
     fun requestPermissionForConnectedDac(): Boolean
     suspend fun unlockConnectedDacToZeroDb(
+        targetGainDb: Float = 0.0f,
         pauseExternalPlayback: () -> Unit = {},
         resumeExternalPlayback: () -> Unit = {},
         onStatusUpdate: (String) -> Unit = {},
     ): DacUnlockOutcome
 }
 
+interface AudioRoutingPort {
+    fun currentOutputDevice(): ActiveOutputDevice
+    fun observeActiveOutputDevice(): kotlinx.coroutines.flow.Flow<ActiveOutputDevice>
+}
+
 interface PeqPresetStorePort {
     fun loadPreferences(): UserPreferencesSnapshot
+    fun loadBuiltInCatalog(): List<SavedPeqPreset>
     fun saveState(
         activePresetId: String,
         peqEnabled: Boolean,
         globalMixEnabled: Boolean,
         digitalCeilingDb: Double,
         notificationControlsEnabled: Boolean,
+        autoSwitchByDevice: Boolean,
+        autoUnlockUsbOnPlug: Boolean,
+        dacTargetGainDb: Float,
     )
+    fun saveDeviceProfileBinding(deviceKey: String, presetId: String)
+    fun clearDeviceProfileBinding(deviceKey: String)
     fun saveCustomPreset(preset: SavedPeqPreset)
     fun deleteCustomPreset(id: String)
 }

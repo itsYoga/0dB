@@ -2,6 +2,8 @@ package com.zerodb.audio.presentation
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import com.zerodb.audio.domain.model.ActiveOutputDevice
+import com.zerodb.audio.domain.model.OutputDeviceKind
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.ui.peq.PeqBandUi
@@ -38,8 +40,13 @@ data class ZeroDbUiState(
 
     // System-Wide PEQ (Spotify / Tidal / Apple Music)
     val peqEnabled: Boolean = false,
+    val temporaryAbBypass: Boolean = false,
     val globalMixEnabled: Boolean = false,
     val notificationControlsEnabled: Boolean = false,
+    val autoSwitchByDevice: Boolean = true,
+    val autoUnlockUsbOnPlug: Boolean = false,
+    val activeOutputDevice: ActiveOutputDevice = ActiveOutputDevice("speaker:builtin", "Phone Speaker", OutputDeviceKind.SPEAKER),
+    val deviceProfileMap: Map<String, String> = emptyMap(),
     val eqStatus: SystemEqStatus = SystemEqStatus(
         attachedAppName = null,
         activeSessionId = null,
@@ -49,10 +56,12 @@ data class ZeroDbUiState(
     ),
 
     // USB-C DAC Hardware Volume
+    val usbConnected: Boolean = false,
     val usbDeviceName: String = "No USB-C DAC Connected",
     val usbDeviceVariantBadge: String? = null,
     val usbStatusDetail: String = "Connect Apple USB-C Adapter or external UAC DAC",
     val dacUnlockedZeroDb: Boolean = false,
+    val dacTargetGainDb: Float = 0.0f,
     val digitalCeilingDb: Double = 0.0,
 
     // Universal Headphone / IEM Profiles (Default: Flat Neutral)
