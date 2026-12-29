@@ -320,29 +320,21 @@ fun SoundScreen(
                 title = usbDeviceName,
                 subtitle = usbStatusDetail,
                 trailing = {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        if (usbDeviceVariantBadge != null) {
-                            Text(
-                                text = usbDeviceVariantBadge,
-                                color = AppleColors.LabelSecondary,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(AppleColors.TertiaryFill)
-                                    .padding(horizontal = 7.dp, vertical = 3.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(9.dp)
-                                .clip(CircleShape)
-                                .background(if (dacUnlockedZeroDb) AppleColors.SystemGreen else AppleColors.LabelTertiary),
-                        )
-                    }
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(if (dacUnlockedZeroDb) AppleColors.SystemGreen else AppleColors.LabelTertiary),
+                    )
                 },
             )
+            if (usbDeviceVariantBadge != null) {
+                AppleInsetDivider()
+                AppleRow(
+                    title = "Hardware ID",
+                    valueText = usbDeviceVariantBadge,
+                )
+            }
             AppleInsetDivider()
             AppleRow(
                 title = if (dacUnlockedZeroDb) "Re-apply 0.0 dB Hardware Gain" else "Unlock Hardware Volume to 0 dB",

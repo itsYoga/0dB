@@ -274,10 +274,12 @@ class ZeroDbAudioController(
     }
 
     private fun detectVariantBadge(dev: DacDeviceInfo): String {
+        val pidHex = "0x%04X".format(dev.productId)
+        val vidHex = "0x%04X".format(dev.vendorId)
         return when {
-            dev.vendorId == 0x05AC && dev.productId == 0x110A -> "US · 1.0 Vrms"
-            dev.vendorId == 0x05AC && dev.productId == 0x110B -> "EU/TW · 0.5 Vrms"
-            else -> "USB · %04X:%04X".format(dev.vendorId, dev.productId)
+            dev.vendorId == 0x05AC && dev.productId == 0x110A -> "PID $pidHex · US 1.0 Vrms"
+            dev.vendorId == 0x05AC && dev.productId == 0x110B -> "PID $pidHex · EU/TW 0.5 Vrms"
+            else -> "PID $pidHex · VID $vidHex"
         }
     }
 
