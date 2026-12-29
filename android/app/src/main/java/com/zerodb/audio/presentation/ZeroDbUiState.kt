@@ -39,6 +39,7 @@ data class ZeroDbUiState(
     // System-Wide PEQ (Spotify / Tidal / Apple Music)
     val peqEnabled: Boolean = false,
     val globalMixEnabled: Boolean = false,
+    val notificationControlsEnabled: Boolean = false,
     val eqStatus: SystemEqStatus = SystemEqStatus(
         attachedAppName = null,
         activeSessionId = null,
@@ -49,6 +50,7 @@ data class ZeroDbUiState(
 
     // USB-C DAC Hardware Volume
     val usbDeviceName: String = "No USB-C DAC Connected",
+    val usbDeviceVariantBadge: String? = null,
     val usbStatusDetail: String = "Connect Apple USB-C Adapter or external UAC DAC",
     val dacUnlockedZeroDb: Boolean = false,
     val digitalCeilingDb: Double = 0.0,

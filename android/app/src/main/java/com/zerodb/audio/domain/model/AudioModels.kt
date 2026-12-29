@@ -51,5 +51,6 @@ data class UserPreferencesSnapshot(
     val peqEnabled: Boolean,
     val globalMixEnabled: Boolean,
     val digitalCeilingDb: Double,
+    val notificationControlsEnabled: Boolean = false,
     val customPresets: List<SavedPeqPreset>,
 )

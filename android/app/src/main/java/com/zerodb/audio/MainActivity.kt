@@ -9,6 +9,7 @@ import android.content.pm.PackageManager
 import android.graphics.Color
 import android.hardware.usb.UsbManager
 import android.media.audiofx.AudioEffect
+import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
@@ -18,24 +19,34 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zerodb.audio.presentation.ZeroDbViewModel
+import com.zerodb.audio.system.QuickSettingsHelper
+import com.zerodb.audio.system.ZeroDbCompanionService
 import com.zerodb.audio.ui.ZeroDbStudioShell
 import com.zerodb.audio.ui.theme.ZeroDbTheme
 import com.zerodb.audio.usb.UsbDacVolumeController
 
 /**
  * Thin Android OS Entrypoint (SRP):
- * Hooks system AudioEffect session broadcasts (Spotify / YouTube Music) and USB DAC intents
- * cleanly into `ZeroDbViewModel`.
+ * Hooks system AudioEffect session broadcasts, USB DAC intents, Quick Settings tile triggers,
+ * and runtime permission requests cleanly into `ZeroDbViewModel`.
  */
 class MainActivity : ComponentActivity() {
+
+    companion object {
+        const val EXTRA_AUTO_UNLOCK_DAC = "com.zerodb.audio.EXTRA_AUTO_UNLOCK_DAC"
+    }
 
     private val viewModel: ZeroDbViewModel by viewModels {
         (application as ZeroDbApplication).container.viewModelFactory()
     }
+
+    private val pendingAutoUnlockFromTile = mutableStateOf(false)
 
     private val systemReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
@@ -66,6 +77,10 @@ class MainActivity : ComponentActivity() {
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
         )
 
+        if (intent?.getBooleanExtra(EXTRA_AUTO_UNLOCK_DAC, false) == true) {
+            pendingAutoUnlockFromTile.value = true
+        }
+
         val usbFilter = IntentFilter().apply {
             addAction(UsbDacVolumeController.ACTION_USB_PERMISSION)
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
@@ -89,31 +104,82 @@ class MainActivity : ComponentActivity() {
                     if (granted) viewModel.proceedWithDacUnlock() else viewModel.onRecordAudioDenied()
                 }
 
+                val postNotificationsLauncher = rememberLauncherForActivityResult(
+                    ActivityResultContracts.RequestPermission(),
+                ) { granted ->
+                    viewModel.setNotificationControlsEnabled(granted)
+                }
+
+                val triggerDacUnlock = {
+                    val hasPerm = ContextCompat.checkSelfPermission(
+                        this,
+                        Manifest.permission.RECORD_AUDIO,
+                    ) == PackageManager.PERMISSION_GRANTED
+                    if (!hasPerm) {
+                        recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    } else {
+                        viewModel.proceedWithDacUnlock()
+                    }
+                }
+
+                // If launched from the 0dB DAC Quick Settings Tile / Notification action to complete permission
+                LaunchedEffect(pendingAutoUnlockFromTile.value) {
+                    if (pendingAutoUnlockFromTile.value) {
+                        pendingAutoUnlockFromTile.value = false
+                        triggerDacUnlock()
+                    }
+                }
+
                 ZeroDbStudioShell(
                     state = uiState,
                     viewModel = viewModel,
                     onOpenNotificationAccessSettings = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
-                    onRequestDacUnlock = {
-                        val hasPerm = ContextCompat.checkSelfPermission(
-                            this,
-                            Manifest.permission.RECORD_AUDIO,
-                        ) == PackageManager.PERMISSION_GRANTED
-                        if (!hasPerm) {
-                            recordAudioLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    onRequestDacUnlock = triggerDacUnlock,
+                    onToggleNotificationControls = { enabled ->
+                        if (!enabled) {
+                            viewModel.setNotificationControlsEnabled(false)
+                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                            val hasNotifPerm = ContextCompat.checkSelfPermission(
+                                this,
+                                Manifest.permission.POST_NOTIFICATIONS,
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasNotifPerm) {
+                                viewModel.setNotificationControlsEnabled(true)
+                            } else {
+                                postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            }
                         } else {
-                            viewModel.proceedWithDacUnlock()
+                            viewModel.setNotificationControlsEnabled(true)
                         }
                     },
+                    onAddPeqQuickTile = { QuickSettingsHelper.requestAddPeqTile(this) },
+                    onAddDacQuickTile = { QuickSettingsHelper.requestAddDacTile(this) },
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_AUTO_UNLOCK_DAC, false)) {
+            pendingAutoUnlockFromTile.value = true
         }
     }
 
     override fun onResume() {
         super.onResume()
         viewModel.onAppResumed()
+        val eng = (application as ZeroDbApplication).container.audioController.state.value
+        if (eng.notificationControlsEnabled && !ZeroDbCompanionService.isRunning) {
+            val canPost = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            if (canPost) {
+                ZeroDbCompanionService.start(this)
+            }
+        }
     }
 
     override fun onDestroy() {

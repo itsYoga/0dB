@@ -65,10 +65,12 @@ fun SoundScreen(
     nowPlaying: NowPlayingUi?,
     peqEnabled: Boolean,
     globalMixEnabled: Boolean,
+    notificationControlsEnabled: Boolean,
     activeProfileName: String,
     autoPreampDb: Double,
     eqStatus: SystemEqStatus,
     usbDeviceName: String,
+    usbDeviceVariantBadge: String?,
     usbStatusDetail: String,
     dacUnlockedZeroDb: Boolean,
     digitalCeilingDb: Double,
@@ -78,6 +80,9 @@ fun SoundScreen(
     onMediaPrev: () -> Unit,
     onTogglePeqEnabled: (Boolean) -> Unit,
     onToggleGlobalMix: (Boolean) -> Unit,
+    onToggleNotificationControls: (Boolean) -> Unit,
+    onAddPeqQuickTile: () -> Unit,
+    onAddDacQuickTile: () -> Unit,
     onOpenProfiles: () -> Unit,
     onOpenEqualizer: () -> Unit,
     onUnlockZeroDb: () -> Unit,
@@ -315,12 +320,27 @@ fun SoundScreen(
                 title = usbDeviceName,
                 subtitle = usbStatusDetail,
                 trailing = {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(if (dacUnlockedZeroDb) AppleColors.SystemGreen else AppleColors.LabelTertiary),
-                    )
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (usbDeviceVariantBadge != null) {
+                            Text(
+                                text = usbDeviceVariantBadge,
+                                color = AppleColors.LabelSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(AppleColors.TertiaryFill)
+                                    .padding(horizontal = 7.dp, vertical = 3.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                        }
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(if (dacUnlockedZeroDb) AppleColors.SystemGreen else AppleColors.LabelTertiary),
+                        )
+                    }
                 },
             )
             AppleInsetDivider()
@@ -371,6 +391,38 @@ fun SoundScreen(
             }
         }
         AppleSectionFooter("Recommended -6 dB for high-sensitivity in-ear monitors on 1.0 Vrms USB-C adapters.")
+
+        Spacer(Modifier.height(22.dp))
+
+        // 4. Quick Settings Panel & Notification Shade Controls
+        AppleSectionHeader("Quick Controls")
+        AppleGroupedCard {
+            AppleRow(
+                title = "Notification Shade Controls",
+                subtitle = "Toggle PEQ, cycle profiles, & keep EQ alive in background",
+                trailing = {
+                    AppleSwitch(
+                        checked = notificationControlsEnabled,
+                        onCheckedChange = onToggleNotificationControls,
+                    )
+                },
+            )
+            AppleInsetDivider()
+            AppleRow(
+                title = "Add PEQ Tile to Quick Settings",
+                subtitle = "One-tap EQ switch in Samsung / Android control panel",
+                titleColor = AppleColors.SystemBlue,
+                onClick = onAddPeqQuickTile,
+            )
+            AppleInsetDivider()
+            AppleRow(
+                title = "Add DAC 0 dB Tile to Quick Settings",
+                subtitle = "One-tap USB-C DAC hardware gain unlock from shade",
+                titleColor = AppleColors.SystemBlue,
+                onClick = onAddDacQuickTile,
+            )
+        }
+        AppleSectionFooter("All controls stay synchronized across this app, Quick Settings tiles, notification shade, and your home screen widget.")
 
         Spacer(Modifier.height(24.dp))
     }

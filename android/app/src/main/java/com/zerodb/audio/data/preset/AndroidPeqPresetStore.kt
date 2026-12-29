@@ -19,6 +19,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         private const val KEY_PEQ_ENABLED = "peq_enabled"
         private const val KEY_GLOBAL_MIX = "global_mix_enabled"
         private const val KEY_CEILING_DB = "digital_ceiling_db"
+        private const val KEY_NOTIF_CONTROLS = "notification_controls_enabled"
         private const val KEY_CUSTOM_PRESETS = "custom_presets_json"
 
         val BUILTIN_PRESETS: List<SavedPeqPreset> = listOf(
@@ -161,6 +162,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         val enabled = prefs.getBoolean(KEY_PEQ_ENABLED, false)
         val globalMix = prefs.getBoolean(KEY_GLOBAL_MIX, false)
         val ceiling = prefs.getFloat(KEY_CEILING_DB, 0.0f).toDouble()
+        val notifControls = prefs.getBoolean(KEY_NOTIF_CONTROLS, false)
         val customs = parseCustomPresets(prefs.getString(KEY_CUSTOM_PRESETS, "[]") ?: "[]")
 
         return UserPreferencesSnapshot(
@@ -168,6 +170,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
             peqEnabled = enabled,
             globalMixEnabled = globalMix,
             digitalCeilingDb = ceiling,
+            notificationControlsEnabled = notifControls,
             customPresets = customs,
         )
     }
@@ -177,12 +180,14 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         peqEnabled: Boolean,
         globalMixEnabled: Boolean,
         digitalCeilingDb: Double,
+        notificationControlsEnabled: Boolean,
     ) {
         prefs.edit()
             .putString(KEY_ACTIVE_PRESET, activePresetId)
             .putBoolean(KEY_PEQ_ENABLED, peqEnabled)
             .putBoolean(KEY_GLOBAL_MIX, globalMixEnabled)
             .putFloat(KEY_CEILING_DB, digitalCeilingDb.toFloat())
+            .putBoolean(KEY_NOTIF_CONTROLS, notificationControlsEnabled)
             .apply()
     }
 

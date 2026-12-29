@@ -11,6 +11,11 @@
     -->
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
 
+    <!-- Optional Notification Shade quick-toggle controls & background EQ resilience -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+
     <!-- Mark USB Host optional so non-OTG devices are not filtered out on Google Play -->
     <uses-feature
         android:name="android.hardware.usb.host"
@@ -52,6 +57,42 @@
             <intent-filter>
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
+        </service>
+
+        <!-- Optional silent Notification Shade Controls + background EQ persistence -->
+        <service
+            android:name=".system.ZeroDbCompanionService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
+        <!-- Quick Settings Tile #1: One-tap Parametric EQ toggle -->
+        <service
+            android:name=".system.ZeroDbPeqTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_peq"
+            android:label="0dB PEQ"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
+        </service>
+
+        <!-- Quick Settings Tile #2: One-tap USB-C DAC 0 dB hardware volume unlock -->
+        <service
+            android:name=".system.ZeroDbDacTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_tile_dac"
+            android:label="0dB DAC"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.service.quicksettings.ACTIVE_TILE"
+                android:value="true" />
         </service>
 
         <!-- Jetpack Glance Home Screen Widget -->

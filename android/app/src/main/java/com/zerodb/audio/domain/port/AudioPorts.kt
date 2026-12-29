@@ -43,6 +43,7 @@ interface PeqPresetStorePort {
         peqEnabled: Boolean,
         globalMixEnabled: Boolean,
         digitalCeilingDb: Double,
+        notificationControlsEnabled: Boolean,
     )
     fun saveCustomPreset(preset: SavedPeqPreset)
     fun deleteCustomPreset(id: String)
