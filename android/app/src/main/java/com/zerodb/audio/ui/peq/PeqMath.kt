@@ -96,10 +96,34 @@ object PeqMath {
         return 10.0 * log10(max(numSq / denSq, 1e-30))
     }
 
-    fun compositeMagnitudeDb(bands: List<PeqBandUi>, evalFreqHz: Double, sampleRate: Double = 48_000.0): Double {
+    fun compositeMagnitudeDb(
+        bands: List<PeqBandUi>,
+        evalFreqHz: Double,
+        sampleRate: Double = 48_000.0,
+        macroTiltDbPerOct: Double = 0.0,
+        macroBassShelfDb: Double = 0.0,
+    ): Double {
         var sum = 0.0
         for (b in bands) {
             sum += bandMagnitudeDb(b, evalFreqHz, sampleRate)
+        }
+        // B&K 5128 / JM-1 style non-destructive Spectral Tilt pivoted at 1,000 Hz
+        if (kotlin.math.abs(macroTiltDbPerOct) > 0.01) {
+            val fClamped = evalFreqHz.coerceIn(60.0, 14_000.0)
+            val octavesFrom1k = ln(fClamped / 1000.0) / ln(2.0)
+            sum += macroTiltDbPerOct * octavesFrom1k
+        }
+        // Non-destructive 105 Hz Q=0.71 Sub-Bass Shelf overlay
+        if (kotlin.math.abs(macroBassShelfDb) > 0.01) {
+            val shelf = PeqBandUi(
+                id = -1,
+                enabled = true,
+                type = PeqFilterKind.LOW_SHELF,
+                freqHz = 105.0,
+                gainDb = macroBassShelfDb,
+                q = 0.71,
+            )
+            sum += bandMagnitudeDb(shelf, evalFreqHz, sampleRate)
         }
         return sum
     }

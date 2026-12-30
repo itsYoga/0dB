@@ -1,11 +1,15 @@
 package com.zerodb.audio.presentation
 
 import com.zerodb.audio.data.audio.AndroidSystemEqAdapter
+import com.zerodb.audio.data.preset.AndroidPeqPresetStore
 import com.zerodb.audio.domain.model.ActiveOutputDevice
 import com.zerodb.audio.domain.model.DacDeviceInfo
 import com.zerodb.audio.domain.model.OutputDeviceKind
 import com.zerodb.audio.domain.model.SavedPeqPreset
+import com.zerodb.audio.domain.model.SplEstimate
+import com.zerodb.audio.domain.model.SplSafetyTier
 import com.zerodb.audio.domain.model.SystemEqStatus
+import com.zerodb.audio.domain.model.VolumeTelemetry
 import com.zerodb.audio.domain.port.AudioRoutingPort
 import com.zerodb.audio.domain.port.MediaObserverPort
 import com.zerodb.audio.domain.port.PeqPresetStorePort
@@ -23,13 +27,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlin.math.log10
 
 /**
- * Immutable engine state shared across:
- * 1. Main Compose UI (`ZeroDbViewModel`)
- * 2. Quick Settings Panel Tiles (`ZeroDbPeqTileService`, `ZeroDbDacTileService`)
- * 3. Notification Shade Companion Service (`ZeroDbCompanionService`)
- * 4. Jetpack Glance Home Screen Widget (`ZeroDbGlanceWidget`)
+ * Immutable engine state shared across Main UI, Quick Settings Tiles, Notification Shade, and Glance Widget.
  */
 data class ZeroDbEngineState(
     val peqEnabled: Boolean = false,
@@ -38,8 +39,15 @@ data class ZeroDbEngineState(
     val notificationControlsEnabled: Boolean = false,
     val autoSwitchByDevice: Boolean = true,
     val autoUnlockUsbOnPlug: Boolean = false,
+    val btAacHeadroomEnabled: Boolean = true,
+    val btAacHeadroomActive: Boolean = false,
     val activeOutputDevice: ActiveOutputDevice = ActiveOutputDevice("speaker:builtin", "Phone Speaker", OutputDeviceKind.SPEAKER),
     val deviceProfileMap: Map<String, String> = emptyMap(),
+    val volumeTelemetry: VolumeTelemetry = VolumeTelemetry(0, 15, -24.0),
+    val splEstimate: SplEstimate? = null,
+    val dacVrmsOverride: Float = 0.0f,
+    val detectedDacVrms: Float = 1.0f,
+    val iemSensitivityDbPerVrms: Float = 120.0f,
     val eqStatus: SystemEqStatus = SystemEqStatus(
         attachedAppName = null,
         activeSessionId = null,
@@ -61,6 +69,8 @@ data class ZeroDbEngineState(
     val peqBands: List<PeqBandUi> = emptyList(),
     val selectedBandId: Int? = 1,
     val autoPreampDb: Double = 0.0,
+    val macroTiltDbPerOct: Float = 0.0f,
+    val macroBassShelfDb: Float = 0.0f,
 )
 
 /**
@@ -76,6 +86,12 @@ class ZeroDbAudioController(
     private val onExternalSurfacesChanged: (ZeroDbEngineState) -> Unit,
     private val onNotificationControlsToggled: (Boolean) -> Unit,
 ) {
+    companion object {
+        private const val BT_AAC_HEADROOM_DB = -2.0
+        // Spotify / TIDAL Loudness Normalization reference (-14 LUFS crest factor)
+        private const val STREAMING_CREST_FACTOR_DB = 14.0
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     private val _state = MutableStateFlow(ZeroDbEngineState())
@@ -90,6 +106,7 @@ class ZeroDbAudioController(
         restorePreferences()
         refreshConnectedUsbDac()
         observeOutputRouting()
+        observeSystemVolume()
     }
 
     private fun notifySurfaces() {
@@ -103,15 +120,18 @@ class ZeroDbAudioController(
         val activePreset = combined.firstOrNull { it.id == snap.activePresetId } ?: combined.first()
         val bands = PeqMath.parseParametricEqTxt(activePreset.parametricEqTxt)
         val initialDev = audioRouting.currentOutputDevice()
+        val initialVol = audioRouting.currentMediaVolume()
         lastObservedDeviceKey = initialDev.key
 
         systemEq.setGlobalMixFallback(snap.globalMixEnabled)
-        val preamp = computeAutoPreampDb(bands)
+        val btActive = initialDev.kind == OutputDeviceKind.BLUETOOTH && snap.btAacHeadroomEnabled
+        val basePreamp = computeAutoPreampDb(bands, snap.macroTiltDbPerOct.toDouble(), snap.macroBassShelfDb.toDouble())
+        val totalPreamp = basePreamp + if (btActive) BT_AAC_HEADROOM_DB else 0.0
         val eqStatus = systemEq.applyParametricCurve(
             enabled = snap.peqEnabled,
-            preampDb = preamp,
+            preampDb = totalPreamp,
             ceilingDb = snap.digitalCeilingDb,
-            bandGains31Db = sampleIso31Gains(bands),
+            bandGains31Db = sampleIso31Gains(bands, snap.macroTiltDbPerOct.toDouble(), snap.macroBassShelfDb.toDouble()),
         )
 
         _state.update {
@@ -121,8 +141,15 @@ class ZeroDbAudioController(
                 notificationControlsEnabled = snap.notificationControlsEnabled,
                 autoSwitchByDevice = snap.autoSwitchByDevice,
                 autoUnlockUsbOnPlug = snap.autoUnlockUsbOnPlug,
+                btAacHeadroomEnabled = snap.btAacHeadroomEnabled,
+                btAacHeadroomActive = btActive,
                 dacTargetGainDb = snap.dacTargetGainDb,
+                macroTiltDbPerOct = snap.macroTiltDbPerOct,
+                macroBassShelfDb = snap.macroBassShelfDb,
+                dacVrmsOverride = snap.dacVrmsOverride,
+                iemSensitivityDbPerVrms = snap.iemSensitivityDbPerVrms,
                 activeOutputDevice = initialDev,
+                volumeTelemetry = initialVol,
                 deviceProfileMap = snap.deviceProfileMap,
                 digitalCeilingDb = snap.digitalCeilingDb,
                 allPresets = combined,
@@ -130,10 +157,11 @@ class ZeroDbAudioController(
                 activeProfileName = activePreset.name,
                 peqBands = bands,
                 selectedBandId = bands.firstOrNull()?.id,
-                autoPreampDb = preamp,
+                autoPreampDb = totalPreamp,
                 eqStatus = eqStatus,
             )
         }
+        recomputeSplEstimate()
         notifySurfaces()
     }
 
@@ -165,13 +193,62 @@ class ZeroDbAudioController(
                         }
                     }
                 }
+                // Re-apply EQ so Bluetooth AAC -2 dB headroom activates/deactivates immediately
+                pushEqToSystem(_state.value.peqBands)
+                recomputeSplEstimate()
                 notifySurfaces()
             }
         }
     }
 
+    private fun observeSystemVolume() {
+        scope.launch {
+            audioRouting.observeMediaVolume().collectLatest { vol ->
+                _state.update { it.copy(volumeTelemetry = vol) }
+                recomputeSplEstimate()
+            }
+        }
+    }
+
+    private fun recomputeSplEstimate() {
+        val s = _state.value
+        val effectiveVrms = (if (s.dacVrmsOverride > 0.05f) s.dacVrmsOverride else s.detectedDacVrms).toDouble()
+            .coerceIn(0.2, 8.0)
+        val sensitivity = s.iemSensitivityDbPerVrms.toDouble()
+        val dacHwGainDb = when {
+            !s.usbConnected -> 0.0
+            s.dacUnlockedZeroDb -> s.dacTargetGainDb.toDouble()
+            else -> -20.0 // Default un-unlocked Android UAC attenuation on Apple Dongle
+        }
+        val effectivePreamp = if (s.peqEnabled && !s.temporaryAbBypass) s.autoPreampDb else 0.0
+        val peakSpl = sensitivity + 20.0 * log10(effectiveVrms) + dacHwGainDb + s.volumeTelemetry.attenuationDb + effectivePreamp
+        val listeningSpl = (peakSpl - STREAMING_CREST_FACTOR_DB).coerceIn(20.0, 130.0)
+
+        val (tier, safeLabel) = when {
+            listeningSpl < 75.0 -> SplSafetyTier.SAFE to "Safe · 8h+ daily"
+            listeningSpl < 82.0 -> SplSafetyTier.MODERATE to "Moderate · 4–8h safe"
+            listeningSpl < 85.0 -> SplSafetyTier.MODERATE to "Loud · 2–4h safe"
+            listeningSpl < 91.0 -> SplSafetyTier.HIGH_RISK to "High SPL · < 2h limit"
+            else -> SplSafetyTier.HIGH_RISK to "Hearing Risk · Lower volume"
+        }
+
+        _state.update {
+            it.copy(
+                splEstimate = SplEstimate(
+                    listeningSplDb = listeningSpl,
+                    peakSplDb = peakSpl.coerceIn(30.0, 140.0),
+                    dacVrms = effectiveVrms,
+                    sensitivityDbPerVrms = sensitivity,
+                    osVolumeDb = s.volumeTelemetry.attenuationDb,
+                    safeDurationLabel = safeLabel,
+                    tier = tier,
+                ),
+            )
+        }
+    }
+
     // =========================================================================
-    // System-Wide PEQ, Hold-to-Compare A/B, & Device Bindings
+    // System-Wide PEQ, Macro Taste, Hold-to-Compare A/B, & Bluetooth Headroom
     // =========================================================================
 
     fun onAudioSessionOpened(sessionId: Int, packageName: String?) {
@@ -188,16 +265,12 @@ class ZeroDbAudioController(
     fun setPeqEnabled(enabled: Boolean) {
         _state.update { it.copy(peqEnabled = enabled, temporaryAbBypass = false) }
         pushEqToSystem(_state.value.peqBands)
+        recomputeSplEstimate()
         persistState()
     }
 
-    fun togglePeqEnabled() {
-        setPeqEnabled(!_state.value.peqEnabled)
-    }
+    fun togglePeqEnabled() = setPeqEnabled(!_state.value.peqEnabled)
 
-    /**
-     * Momentary Hold-to-Compare A/B bypass without altering saved preferences.
-     */
     fun setTemporaryAbBypass(bypassed: Boolean) {
         if (_state.value.temporaryAbBypass == bypassed) return
         _state.update { it.copy(temporaryAbBypass = bypassed) }
@@ -208,6 +281,48 @@ class ZeroDbAudioController(
         systemEq.setGlobalMixFallback(enabled)
         _state.update { it.copy(globalMixEnabled = enabled) }
         pushEqToSystem(_state.value.peqBands)
+        persistState()
+    }
+
+    fun setBtAacHeadroomEnabled(enabled: Boolean) {
+        _state.update { it.copy(btAacHeadroomEnabled = enabled) }
+        pushEqToSystem(_state.value.peqBands)
+        recomputeSplEstimate()
+        persistState()
+    }
+
+    fun setMacroTiltDbPerOct(tilt: Float) {
+        val clamped = (kotlin.math.round(tilt * 10f) / 10f).coerceIn(-2.0f, 2.0f)
+        _state.update { it.copy(macroTiltDbPerOct = clamped) }
+        pushEqToSystem(_state.value.peqBands)
+        recomputeSplEstimate()
+        persistState()
+    }
+
+    fun setMacroBassShelfDb(bassDb: Float) {
+        val clamped = (kotlin.math.round(bassDb * 2f) / 2f).coerceIn(-6.0f, 6.0f)
+        _state.update { it.copy(macroBassShelfDb = clamped) }
+        pushEqToSystem(_state.value.peqBands)
+        recomputeSplEstimate()
+        persistState()
+    }
+
+    fun resetMacroTaste() {
+        _state.update { it.copy(macroTiltDbPerOct = 0.0f, macroBassShelfDb = 0.0f) }
+        pushEqToSystem(_state.value.peqBands)
+        recomputeSplEstimate()
+        persistState()
+    }
+
+    fun setDacVrmsOverride(vrms: Float) {
+        _state.update { it.copy(dacVrmsOverride = vrms.coerceIn(0f, 8f)) }
+        recomputeSplEstimate()
+        persistState()
+    }
+
+    fun setIemSensitivityDbPerVrms(dbPerVrms: Float) {
+        _state.update { it.copy(iemSensitivityDbPerVrms = dbPerVrms.coerceIn(85f, 135f)) }
+        recomputeSplEstimate()
         persistState()
     }
 
@@ -256,6 +371,7 @@ class ZeroDbAudioController(
     fun setDacTargetGainDb(db: Float) {
         val clamped = db.coerceIn(-30f, 0f)
         _state.update { it.copy(dacTargetGainDb = clamped) }
+        recomputeSplEstimate()
         persistState()
     }
 
@@ -267,6 +383,7 @@ class ZeroDbAudioController(
                     usbConnected = true,
                     usbDeviceName = dev.name,
                     usbDeviceVariantBadge = detectVariantBadge(dev),
+                    detectedDacVrms = detectDacVrms(dev),
                     usbStatusDetail = if (s.dacUnlockedZeroDb) s.usbStatusDetail else "Connected · Ready to apply hardware gain",
                 )
             } else {
@@ -274,12 +391,14 @@ class ZeroDbAudioController(
                     usbConnected = false,
                     usbDeviceName = "No USB-C DAC Connected",
                     usbDeviceVariantBadge = null,
+                    detectedDacVrms = 1.0f,
                     usbStatusDetail = "Connect Apple USB-C Adapter or external UAC DAC",
                     dacUnlockedZeroDb = false,
                     isUnlockingDac = false,
                 )
             }
         }
+        recomputeSplEstimate()
         notifySurfaces()
     }
 
@@ -291,9 +410,11 @@ class ZeroDbAudioController(
                 isUnlockingDac = false,
                 usbDeviceName = "No USB-C DAC Connected",
                 usbDeviceVariantBadge = null,
+                detectedDacVrms = 1.0f,
                 usbStatusDetail = "USB DAC disconnected",
             )
         }
+        recomputeSplEstimate()
         notifySurfaces()
     }
 
@@ -361,8 +482,17 @@ class ZeroDbAudioController(
                 }
             } finally {
                 _state.update { it.copy(isUnlockingDac = false) }
+                recomputeSplEstimate()
                 notifySurfaces()
             }
+        }
+    }
+
+    private fun detectDacVrms(dev: DacDeviceInfo): Float {
+        return when {
+            dev.vendorId == 0x05AC && dev.productId == 0x110A -> 1.0f
+            dev.vendorId == 0x05AC && dev.productId == 0x110B -> 0.5f
+            else -> 2.0f
         }
     }
 
@@ -377,7 +507,7 @@ class ZeroDbAudioController(
     }
 
     // =========================================================================
-    // Parametric EQ, Profile Catalog, & AutoEq Export
+    // Parametric EQ, Ear-Canal Resonance Notch Injection, & AutoEq Export
     // =========================================================================
 
     fun selectBand(id: Int) {
@@ -387,6 +517,7 @@ class ZeroDbAudioController(
     fun updateBand(updated: PeqBandUi) {
         val newBands = _state.value.peqBands.map { if (it.id == updated.id) updated else it }
         pushEqToSystem(newBands)
+        recomputeSplEstimate()
     }
 
     fun addBand() {
@@ -398,11 +529,33 @@ class ZeroDbAudioController(
         pushEqToSystem(current + added)
     }
 
+    /**
+     * Injects a precision high-Q resonance notch from the 60-second Ear-Canal Sweep Calibrator.
+     */
+    fun injectResonanceNotchBand(freqHz: Double, cutDb: Double = -3.0, q: Double = 5.0) {
+        val current = _state.value.peqBands
+        if (current.size >= 16) return
+        val nextId = (current.maxOfOrNull { it.id } ?: 0) + 1
+        val notch = PeqBandUi(
+            id = nextId,
+            enabled = true,
+            type = PeqFilterKind.PEAK,
+            freqHz = freqHz.coerceIn(1500.0, 14_000.0),
+            gainDb = cutDb.coerceIn(-9.0, -0.5),
+            q = q.coerceIn(2.0, 10.0),
+        )
+        _state.update { it.copy(selectedBandId = nextId, peqEnabled = true) }
+        pushEqToSystem(current + notch)
+        recomputeSplEstimate()
+        persistState()
+    }
+
     fun deleteBand(id: Int) {
         val remaining = _state.value.peqBands.filterNot { it.id == id }
         if (remaining.isEmpty()) return
         _state.update { it.copy(selectedBandId = remaining.first().id) }
         pushEqToSystem(remaining)
+        recomputeSplEstimate()
     }
 
     fun resetToFlat() {
@@ -413,14 +566,17 @@ class ZeroDbAudioController(
     fun selectPreset(preset: SavedPeqPreset) {
         val parsed = PeqMath.parseParametricEqTxt(preset.parametricEqTxt)
         if (parsed.isEmpty()) return
+        val autoSens = AndroidPeqPresetStore.defaultSensitivityDbPerVrms(preset.id, preset.category)
         _state.update {
             it.copy(
                 activePresetId = preset.id,
                 activeProfileName = preset.name,
                 selectedBandId = parsed.first().id,
+                iemSensitivityDbPerVrms = autoSens,
             )
         }
         pushEqToSystem(parsed)
+        recomputeSplEstimate()
         persistState()
     }
 
@@ -473,51 +629,67 @@ class ZeroDbAudioController(
             )
         }
         pushEqToSystem(parsed)
+        recomputeSplEstimate()
     }
 
     fun buildExportParametricEqTxt(): String {
         val s = _state.value
         val header = buildString {
             appendLine("# 0dB Parametric EQ Export — ${s.activeProfileName}")
+            if (kotlin.math.abs(s.macroTiltDbPerOct) > 0.01f || kotlin.math.abs(s.macroBassShelfDb) > 0.01f) {
+                appendLine("# Macro Taste: Tilt %+.1f dB/oct, Sub-Bass %+.1f dB".format(s.macroTiltDbPerOct, s.macroBassShelfDb))
+            }
             appendLine("Preamp: %.1f dB".format(s.autoPreampDb))
         }
         return header + PeqMath.toParametricEqTxt(s.peqBands)
     }
 
     private fun pushEqToSystem(bands: List<PeqBandUi>) {
-        val preamp = computeAutoPreampDb(bands)
-        val gains31 = sampleIso31Gains(bands)
         val s = _state.value
+        val tilt = s.macroTiltDbPerOct.toDouble()
+        val bass = s.macroBassShelfDb.toDouble()
+        val btActive = s.activeOutputDevice.kind == OutputDeviceKind.BLUETOOTH && s.btAacHeadroomEnabled
+        val basePreamp = computeAutoPreampDb(bands, tilt, bass)
+        val totalPreamp = basePreamp + if (btActive) BT_AAC_HEADROOM_DB else 0.0
+        val gains31 = sampleIso31Gains(bands, tilt, bass)
         val effectiveEnabled = s.peqEnabled && !s.temporaryAbBypass
         val status = systemEq.applyParametricCurve(
             enabled = effectiveEnabled,
-            preampDb = preamp,
+            preampDb = totalPreamp,
             ceilingDb = s.digitalCeilingDb,
             bandGains31Db = gains31,
         )
         _state.update {
             it.copy(
                 peqBands = bands,
-                autoPreampDb = preamp,
+                autoPreampDb = totalPreamp,
+                btAacHeadroomActive = btActive,
                 eqStatus = status,
             )
         }
         notifySurfaces()
     }
 
-    private fun sampleIso31Gains(bands: List<PeqBandUi>): FloatArray {
+    private fun sampleIso31Gains(bands: List<PeqBandUi>, tilt: Double, bass: Double): FloatArray {
         val freqs = AndroidSystemEqAdapter.ISO_31_FREQS
         return FloatArray(freqs.size) { i ->
-            PeqMath.compositeMagnitudeDb(bands, freqs[i].toDouble()).toFloat()
+            PeqMath.compositeMagnitudeDb(
+                bands = bands,
+                evalFreqHz = freqs[i].toDouble(),
+                macroTiltDbPerOct = tilt,
+                macroBassShelfDb = bass,
+            ).toFloat()
         }
     }
 
-    private fun computeAutoPreampDb(bands: List<PeqBandUi>): Double {
-        if (bands.none { it.enabled }) return 0.0
+    private fun computeAutoPreampDb(bands: List<PeqBandUi>, tilt: Double, bass: Double): Double {
+        if (bands.none { it.enabled } && kotlin.math.abs(tilt) <= 0.01 && kotlin.math.abs(bass) <= 0.01) {
+            return 0.0
+        }
         var maxGain = 0.0
         for (i in 0..256) {
             val f = PeqMath.normXToFreq(i / 256f)
-            val mag = PeqMath.compositeMagnitudeDb(bands, f)
+            val mag = PeqMath.compositeMagnitudeDb(bands, f, macroTiltDbPerOct = tilt, macroBassShelfDb = bass)
             if (mag > maxGain) maxGain = mag
         }
         return if (maxGain <= 0.05) 0.0 else -(maxGain + 1.0)
@@ -533,7 +705,12 @@ class ZeroDbAudioController(
             notificationControlsEnabled = s.notificationControlsEnabled,
             autoSwitchByDevice = s.autoSwitchByDevice,
             autoUnlockUsbOnPlug = s.autoUnlockUsbOnPlug,
+            btAacHeadroomEnabled = s.btAacHeadroomEnabled,
             dacTargetGainDb = s.dacTargetGainDb,
+            macroTiltDbPerOct = s.macroTiltDbPerOct,
+            macroBassShelfDb = s.macroBassShelfDb,
+            dacVrmsOverride = s.dacVrmsOverride,
+            iemSensitivityDbPerVrms = s.iemSensitivityDbPerVrms,
         )
     }
 }

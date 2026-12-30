@@ -136,6 +136,9 @@ class MainActivity : ComponentActivity() {
                     onOpenNotificationAccessSettings = {
                         startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
                     },
+                    onOpenBluetoothSettings = {
+                        startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                    },
                     onRequestDacUnlock = triggerDacUnlock,
                     onToggleNotificationControls = { enabled ->
                         if (!enabled) {

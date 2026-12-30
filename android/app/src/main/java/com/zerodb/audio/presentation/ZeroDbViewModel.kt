@@ -65,8 +65,13 @@ class ZeroDbViewModel(
                         notificationControlsEnabled = eng.notificationControlsEnabled,
                         autoSwitchByDevice = eng.autoSwitchByDevice,
                         autoUnlockUsbOnPlug = eng.autoUnlockUsbOnPlug,
+                        btAacHeadroomEnabled = eng.btAacHeadroomEnabled,
+                        btAacHeadroomActive = eng.btAacHeadroomActive,
                         activeOutputDevice = eng.activeOutputDevice,
                         deviceProfileMap = eng.deviceProfileMap,
+                        splEstimate = eng.splEstimate,
+                        dacVrmsOverride = eng.dacVrmsOverride,
+                        iemSensitivityDbPerVrms = eng.iemSensitivityDbPerVrms,
                         eqStatus = eng.eqStatus,
                         usbConnected = eng.usbConnected,
                         usbDeviceName = eng.usbDeviceName,
@@ -81,6 +86,8 @@ class ZeroDbViewModel(
                         peqBands = eng.peqBands,
                         selectedBandId = eng.selectedBandId,
                         autoPreampDb = eng.autoPreampDb,
+                        macroTiltDbPerOct = eng.macroTiltDbPerOct,
+                        macroBassShelfDb = eng.macroBassShelfDb,
                     )
                 }
             }
@@ -177,6 +184,14 @@ class ZeroDbViewModel(
     fun setNotificationControlsEnabled(enabled: Boolean) = controller.setNotificationControlsEnabled(enabled)
     fun setAutoSwitchByDevice(enabled: Boolean) = controller.setAutoSwitchByDevice(enabled)
     fun setAutoUnlockUsbOnPlug(enabled: Boolean) = controller.setAutoUnlockUsbOnPlug(enabled)
+    fun setBtAacHeadroomEnabled(enabled: Boolean) = controller.setBtAacHeadroomEnabled(enabled)
+    fun setMacroTiltDbPerOct(tilt: Float) = controller.setMacroTiltDbPerOct(tilt)
+    fun setMacroBassShelfDb(bassDb: Float) = controller.setMacroBassShelfDb(bassDb)
+    fun resetMacroTaste() = controller.resetMacroTaste()
+    fun setDacVrmsOverride(vrms: Float) = controller.setDacVrmsOverride(vrms)
+    fun setIemSensitivityDbPerVrms(dbPerVrms: Float) = controller.setIemSensitivityDbPerVrms(dbPerVrms)
+    fun injectResonanceNotchBand(freqHz: Double, cutDb: Double = -3.0, q: Double = 5.0) =
+        controller.injectResonanceNotchBand(freqHz, cutDb, q)
     fun bindCurrentProfileToActiveDevice() = controller.bindCurrentProfileToActiveDevice()
     fun clearBindingForActiveDevice() = controller.clearBindingForActiveDevice()
     fun setDacTargetGainDb(db: Float) = controller.setDacTargetGainDb(db)

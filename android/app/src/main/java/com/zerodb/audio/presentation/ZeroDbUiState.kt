@@ -5,6 +5,7 @@ import androidx.compose.ui.graphics.ImageBitmap
 import com.zerodb.audio.domain.model.ActiveOutputDevice
 import com.zerodb.audio.domain.model.OutputDeviceKind
 import com.zerodb.audio.domain.model.SavedPeqPreset
+import com.zerodb.audio.domain.model.SplEstimate
 import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.ui.peq.PeqBandUi
 import com.zerodb.audio.ui.theme.AppleColors
@@ -45,8 +46,13 @@ data class ZeroDbUiState(
     val notificationControlsEnabled: Boolean = false,
     val autoSwitchByDevice: Boolean = true,
     val autoUnlockUsbOnPlug: Boolean = false,
+    val btAacHeadroomEnabled: Boolean = true,
+    val btAacHeadroomActive: Boolean = false,
     val activeOutputDevice: ActiveOutputDevice = ActiveOutputDevice("speaker:builtin", "Phone Speaker", OutputDeviceKind.SPEAKER),
     val deviceProfileMap: Map<String, String> = emptyMap(),
+    val splEstimate: SplEstimate? = null,
+    val dacVrmsOverride: Float = 0.0f,
+    val iemSensitivityDbPerVrms: Float = 120.0f,
     val eqStatus: SystemEqStatus = SystemEqStatus(
         attachedAppName = null,
         activeSessionId = null,
@@ -71,4 +77,6 @@ data class ZeroDbUiState(
     val peqBands: List<PeqBandUi> = emptyList(),
     val selectedBandId: Int? = 1,
     val autoPreampDb: Double = 0.0,
+    val macroTiltDbPerOct: Float = 0.0f,
+    val macroBassShelfDb: Float = 0.0f,
 )

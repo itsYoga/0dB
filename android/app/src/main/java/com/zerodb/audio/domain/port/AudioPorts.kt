@@ -7,6 +7,7 @@ import com.zerodb.audio.domain.model.ExternalNowPlaying
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.domain.model.UserPreferencesSnapshot
+import com.zerodb.audio.domain.model.VolumeTelemetry
 
 /**
  * Dependency Inversion (DIP) ports for 0dB Streaming Companion (Spotify / Tidal / Apple Music).
@@ -41,6 +42,8 @@ interface UsbDacPort {
 interface AudioRoutingPort {
     fun currentOutputDevice(): ActiveOutputDevice
     fun observeActiveOutputDevice(): kotlinx.coroutines.flow.Flow<ActiveOutputDevice>
+    fun currentMediaVolume(): VolumeTelemetry
+    fun observeMediaVolume(): kotlinx.coroutines.flow.Flow<VolumeTelemetry>
 }
 
 interface PeqPresetStorePort {
@@ -54,7 +57,12 @@ interface PeqPresetStorePort {
         notificationControlsEnabled: Boolean,
         autoSwitchByDevice: Boolean,
         autoUnlockUsbOnPlug: Boolean,
+        btAacHeadroomEnabled: Boolean,
         dacTargetGainDb: Float,
+        macroTiltDbPerOct: Float,
+        macroBassShelfDb: Float,
+        dacVrmsOverride: Float,
+        iemSensitivityDbPerVrms: Float,
     )
     fun saveDeviceProfileBinding(deviceKey: String, presetId: String)
     fun clearDeviceProfileBinding(deviceKey: String)

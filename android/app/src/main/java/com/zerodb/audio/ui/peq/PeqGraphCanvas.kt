@@ -41,12 +41,16 @@ fun PeqGraphCanvas(
     bands: List<PeqBandUi>,
     selectedBandId: Int?,
     enabled: Boolean,
+    macroTiltDbPerOct: Double = 0.0,
+    macroBassShelfDb: Double = 0.0,
     onSelectBand: (Int) -> Unit,
     onUpdateBand: (Int, Double, Double) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentBands by rememberUpdatedState(bands)
     val currentSelected by rememberUpdatedState(selectedBandId)
+    val currentTilt by rememberUpdatedState(macroTiltDbPerOct)
+    val currentBass by rememberUpdatedState(macroBassShelfDb)
 
     Box(
         modifier = modifier
@@ -112,7 +116,16 @@ fun PeqGraphCanvas(
             for (i in 0..steps) {
                 val nx = i.toFloat() / steps
                 val freq = PeqMath.normXToFreq(nx)
-                val mag = if (!enabled) 0.0 else PeqMath.compositeMagnitudeDb(currentBands, freq)
+                val mag = if (!enabled) {
+                    0.0
+                } else {
+                    PeqMath.compositeMagnitudeDb(
+                        bands = currentBands,
+                        evalFreqHz = freq,
+                        macroTiltDbPerOct = currentTilt,
+                        macroBassShelfDb = currentBass,
+                    )
+                }
                 val x = nx * w
                 val y = dbToY(mag, h).coerceIn(0f, h)
                 if (i == 0) {

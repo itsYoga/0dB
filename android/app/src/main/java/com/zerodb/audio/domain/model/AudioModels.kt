@@ -59,6 +59,28 @@ data class ActiveOutputDevice(
     val kind: OutputDeviceKind,
 )
 
+enum class SplSafetyTier {
+    SAFE,
+    MODERATE,
+    HIGH_RISK,
+}
+
+data class VolumeTelemetry(
+    val index: Int,
+    val maxIndex: Int,
+    val attenuationDb: Double,
+)
+
+data class SplEstimate(
+    val listeningSplDb: Double,
+    val peakSplDb: Double,
+    val dacVrms: Double,
+    val sensitivityDbPerVrms: Double,
+    val osVolumeDb: Double,
+    val safeDurationLabel: String,
+    val tier: SplSafetyTier,
+)
+
 data class UserPreferencesSnapshot(
     val activePresetId: String,
     val peqEnabled: Boolean,
@@ -67,7 +89,12 @@ data class UserPreferencesSnapshot(
     val notificationControlsEnabled: Boolean = false,
     val autoSwitchByDevice: Boolean = true,
     val autoUnlockUsbOnPlug: Boolean = false,
+    val btAacHeadroomEnabled: Boolean = true,
     val dacTargetGainDb: Float = 0.0f,
+    val macroTiltDbPerOct: Float = 0.0f,
+    val macroBassShelfDb: Float = 0.0f,
+    val dacVrmsOverride: Float = 0.0f,
+    val iemSensitivityDbPerVrms: Float = 120.0f,
     val deviceProfileMap: Map<String, String> = emptyMap(),
     val customPresets: List<SavedPeqPreset>,
 )

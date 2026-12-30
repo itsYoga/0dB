@@ -3,6 +3,7 @@ package com.zerodb.audio.ui.screens
 import android.os.SystemClock
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -43,6 +44,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zerodb.audio.domain.model.OutputDeviceKind
+import com.zerodb.audio.domain.model.SplEstimate
+import com.zerodb.audio.domain.model.SplSafetyTier
 import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.presentation.NowPlayingUi
 import com.zerodb.audio.ui.components.AppleGroupedCard
@@ -70,8 +74,14 @@ fun SoundScreen(
     notificationControlsEnabled: Boolean,
     autoSwitchByDevice: Boolean,
     autoUnlockUsbOnPlug: Boolean,
+    btAacHeadroomEnabled: Boolean,
+    btAacHeadroomActive: Boolean,
     activeOutputDeviceName: String,
+    activeOutputDeviceKind: OutputDeviceKind,
     isCurrentProfileBoundToDevice: Boolean,
+    splEstimate: SplEstimate?,
+    dacVrmsOverride: Float,
+    iemSensitivityDbPerVrms: Float,
     activeProfileName: String,
     autoPreampDb: Double,
     eqStatus: SystemEqStatus,
@@ -83,6 +93,7 @@ fun SoundScreen(
     dacTargetGainDb: Float,
     digitalCeilingDb: Double,
     onOpenNotificationAccessSettings: () -> Unit,
+    onOpenBluetoothSettings: () -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrev: () -> Unit,
@@ -91,6 +102,9 @@ fun SoundScreen(
     onToggleNotificationControls: (Boolean) -> Unit,
     onToggleAutoSwitchByDevice: (Boolean) -> Unit,
     onToggleAutoUnlockUsbOnPlug: (Boolean) -> Unit,
+    onToggleBtAacHeadroom: (Boolean) -> Unit,
+    onSetDacVrmsOverride: (Float) -> Unit,
+    onSetIemSensitivityDbPerVrms: (Float) -> Unit,
     onBindProfileToDevice: () -> Unit,
     onClearProfileBinding: () -> Unit,
     onSetDacTargetGainDb: (Float) -> Unit,
@@ -440,14 +454,128 @@ fun SoundScreen(
                 titleColor = if (isCurrentProfileBoundToDevice) AppleColors.SystemGreen else AppleColors.SystemBlue,
                 onClick = if (isCurrentProfileBoundToDevice) onClearProfileBinding else onBindProfileToDevice,
             )
+            AppleInsetDivider()
+            AppleRow(
+                title = "Bluetooth AAC Headroom (-2 dB)",
+                subtitle = if (btAacHeadroomActive) {
+                    "Active · Prevents AirPods Max / Android AAC clipping"
+                } else {
+                    "Auto-applies -2.0 dB margin on Bluetooth audio"
+                },
+                trailing = {
+                    AppleSwitch(
+                        checked = btAacHeadroomEnabled,
+                        onCheckedChange = onToggleBtAacHeadroom,
+                    )
+                },
+            )
+            if (activeOutputDeviceKind == OutputDeviceKind.BLUETOOTH) {
+                AppleInsetDivider()
+                AppleRow(
+                    title = "Bluetooth Codec & Settings",
+                    subtitle = "AirPods Max AAC crackle? Disable AAC or A2DP offload",
+                    titleColor = AppleColors.SystemBlue,
+                    valueText = "Open  ›",
+                    valueColor = AppleColors.SystemBlue,
+                    onClick = onOpenBluetoothSettings,
+                )
+            }
         }
         AppleSectionFooter("Automatically restores your preferred PEQ curve whenever you plug in your USB-C DAC or connect Bluetooth headphones.")
 
         Spacer(Modifier.height(22.dp))
 
-        // 3. Hearing Protection (Anti-Blast) Section
-        AppleSectionHeader("Hearing Protection")
+        // 3. Real-Time Calibrated dB SPL Meter & Hearing Protection
+        AppleSectionHeader("Live dB SPL & Hearing Protection")
         AppleGroupedCard {
+            if (splEstimate != null) {
+                val tierColor = when (splEstimate.tier) {
+                    SplSafetyTier.SAFE -> AppleColors.SystemGreen
+                    SplSafetyTier.MODERATE -> AppleColors.SystemBlue
+                    SplSafetyTier.HIGH_RISK -> AppleColors.SystemRed
+                }
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Bottom,
+                    ) {
+                        Column {
+                            Text("Estimated Listening Level", color = AppleColors.LabelSecondary, fontSize = 12.sp)
+                            Text(
+                                text = "${"%.0f".format(splEstimate.listeningSplDb)} dB SPL",
+                                style = TabularNumberStyle.copy(
+                                    color = tierColor,
+                                    fontSize = 26.sp,
+                                    fontWeight = FontWeight.Bold,
+                                ),
+                            )
+                        }
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = splEstimate.safeDurationLabel,
+                                color = tierColor,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = "Peak ${"%.0f".format(splEstimate.peakSplDb)} dB · ${"%.1f".format(splEstimate.dacVrms)} Vrms",
+                                style = TabularNumberStyle.copy(color = AppleColors.LabelTertiary, fontSize = 11.sp),
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // DAC Vrms Calibration Selector (Auto / 0.5V / 1.0V / 2.0V / 4.0V)
+                    val vrmsOptions = listOf(0.0f, 0.5f, 1.0f, 2.0f, 4.0f)
+                    val vrmsIdx = vrmsOptions.indexOfFirst { kotlin.math.abs(it - dacVrmsOverride) < 0.05f }.coerceAtLeast(0)
+                    AppleSegmentedControl(
+                        options = listOf("Auto", "0.5V", "1.0V", "2.0V", "4.0V"),
+                        selectedIndex = vrmsIdx,
+                        onSelect = { onSetDacVrmsOverride(vrmsOptions[it]) },
+                    )
+
+                    Spacer(Modifier.height(10.dp))
+
+                    // IEM / Headphone Sensitivity Calibration Stepper (dB/Vrms)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text("IEM Sensitivity", color = AppleColors.LabelSecondary, fontSize = 13.sp)
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(AppleColors.TertiaryFill)
+                                    .clickable { onSetIemSensitivityDbPerVrms(iemSensitivityDbPerVrms - 1f) }
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                            ) { Text("−", color = AppleColors.LabelPrimary, fontSize = 14.sp) }
+                            Text(
+                                text = "${"%.0f".format(iemSensitivityDbPerVrms)} dB/V",
+                                style = TabularNumberStyle.copy(color = AppleColors.LabelPrimary, fontSize = 13.sp),
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(AppleColors.TertiaryFill)
+                                    .clickable { onSetIemSensitivityDbPerVrms(iemSensitivityDbPerVrms + 1f) }
+                                    .padding(horizontal = 10.dp, vertical = 3.dp),
+                            ) { Text("+", color = AppleColors.LabelPrimary, fontSize = 14.sp) }
+                        }
+                    }
+                }
+                AppleInsetDivider()
+            }
             AppleRow(
                 title = "Anti-Blast Volume Guard",
                 subtitle = "Automatically lowers media volume <= 25% before unlocking DAC",

@@ -43,6 +43,7 @@ import com.zerodb.audio.ui.components.AppleInsetDivider
 import com.zerodb.audio.ui.components.AppleRow
 import com.zerodb.audio.ui.components.AppleSectionHeader
 import com.zerodb.audio.ui.components.AppleSegmentedControl
+import com.zerodb.audio.ui.components.EarCanalSweepDialog
 import com.zerodb.audio.ui.icons.ZeroDbIcons
 import com.zerodb.audio.ui.peq.PeqBandUi
 import com.zerodb.audio.ui.peq.PeqFilterKind
@@ -60,18 +61,26 @@ fun EqualizerScreen(
     peqEnabled: Boolean,
     temporaryAbBypass: Boolean,
     autoPreampDb: Double,
+    btAacHeadroomActive: Boolean,
+    macroTiltDbPerOct: Float,
+    macroBassShelfDb: Float,
     onSelectBand: (Int) -> Unit,
     onUpdateBand: (PeqBandUi) -> Unit,
     onAddBand: () -> Unit,
     onDeleteBand: (Int) -> Unit,
     onResetFlat: () -> Unit,
     onSetTemporaryAbBypass: (Boolean) -> Unit,
+    onSetMacroTiltDbPerOct: (Float) -> Unit,
+    onSetMacroBassShelfDb: (Float) -> Unit,
+    onResetMacroTaste: () -> Unit,
+    onInjectResonanceNotch: (Double, Double, Double) -> Unit,
     onExportAutoEqTxt: () -> Unit,
     onImportAutoEqTxt: (String) -> Unit,
     onSaveCustomPreset: (String) -> Unit,
 ) {
     var showImportDialog by remember { mutableStateOf(false) }
     var showSaveDialog by remember { mutableStateOf(false) }
+    var showEarSweepDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
     var saveName by remember { mutableStateOf("") }
     val selectedBand = bands.firstOrNull { it.id == selectedBandId } ?: bands.firstOrNull()
@@ -123,6 +132,8 @@ fun EqualizerScreen(
                 bands = bands,
                 selectedBandId = selectedBand?.id,
                 enabled = peqEnabled && !temporaryAbBypass,
+                macroTiltDbPerOct = macroTiltDbPerOct.toDouble(),
+                macroBassShelfDb = macroBassShelfDb.toDouble(),
                 onSelectBand = onSelectBand,
                 onUpdateBand = { id, newFreq, newGain ->
                     val b = bands.firstOrNull { it.id == id } ?: return@PeqGraphCanvas
@@ -132,7 +143,11 @@ fun EqualizerScreen(
             AppleInsetDivider()
             AppleRow(
                 title = activeProfileName,
-                subtitle = if (temporaryAbBypass) "A/B Compare · Hearing Original (Bypassed)" else "Auto Preamp ${"%.1f".format(autoPreampDb)} dB (1.0 dB headroom)",
+                subtitle = when {
+                    temporaryAbBypass -> "A/B Compare · Hearing Original (Bypassed)"
+                    btAacHeadroomActive -> "Auto Preamp ${"%.1f".format(autoPreampDb)} dB (incl. -2 dB BT AAC)"
+                    else -> "Auto Preamp ${"%.1f".format(autoPreampDb)} dB (1.0 dB headroom)"
+                },
                 trailing = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
@@ -172,6 +187,54 @@ fun EqualizerScreen(
                         )
                     }
                 },
+            )
+        }
+
+        Spacer(Modifier.height(16.dp))
+
+        // 1b. B&K 5128 / JM-1 Macro Taste Overlay + Ear-Canal Resonance Calibrator
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppleSectionHeader("Macro Taste & Ear Scan")
+            if (kotlin.math.abs(macroTiltDbPerOct) > 0.01f || kotlin.math.abs(macroBassShelfDb) > 0.01f) {
+                Text(
+                    text = "Reset Taste",
+                    color = AppleColors.SystemBlue,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .padding(end = 4.dp, bottom = 6.dp)
+                        .clickable(onClick = onResetMacroTaste),
+                )
+            }
+        }
+        AppleGroupedCard {
+            AppleSliderRow(
+                title = "Spectral Tilt (Warm ↔ Bright)",
+                readout = "${"%+.1f".format(macroTiltDbPerOct)} dB/oct",
+                value = macroTiltDbPerOct,
+                valueRange = -2.0f..2.0f,
+                onValueChange = onSetMacroTiltDbPerOct,
+            )
+            AppleInsetDivider()
+            AppleSliderRow(
+                title = "Sub-Bass Shelf (105 Hz)",
+                readout = "${"%+.1f".format(macroBassShelfDb)} dB",
+                value = macroBassShelfDb,
+                valueRange = -6.0f..6.0f,
+                onValueChange = onSetMacroBassShelfDb,
+            )
+            AppleInsetDivider()
+            AppleRow(
+                title = "Ear-Canal Resonance Scan",
+                subtitle = "60s 2–12 kHz sweep to notch personal IEM treble peaks",
+                titleColor = AppleColors.SystemBlue,
+                valueText = "Start  ›",
+                valueColor = AppleColors.SystemBlue,
+                onClick = { showEarSweepDialog = true },
             )
         }
 
@@ -379,6 +442,13 @@ fun EqualizerScreen(
             dismissButton = {
                 TextButton(onClick = { showSaveDialog = false }) { Text("Cancel", color = AppleColors.LabelSecondary) }
             },
+        )
+    }
+
+    if (showEarSweepDialog) {
+        EarCanalSweepDialog(
+            onDismiss = { showEarSweepDialog = false },
+            onInjectNotch = onInjectResonanceNotch,
         )
     }
 }

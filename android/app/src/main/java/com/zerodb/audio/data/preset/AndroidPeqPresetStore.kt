@@ -25,9 +25,33 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         private const val KEY_NOTIF_CONTROLS = "notification_controls_enabled"
         private const val KEY_AUTO_SWITCH = "auto_switch_by_device"
         private const val KEY_AUTO_UNLOCK_USB = "auto_unlock_usb_on_plug"
+        private const val KEY_BT_HEADROOM = "bt_aac_headroom_enabled"
         private const val KEY_DAC_TARGET_GAIN = "dac_target_gain_db"
+        private const val KEY_MACRO_TILT = "macro_tilt_db_per_oct"
+        private const val KEY_MACRO_BASS = "macro_bass_shelf_db"
+        private const val KEY_DAC_VRMS_OVERRIDE = "dac_vrms_override"
+        private const val KEY_IEM_SENSITIVITY = "iem_sensitivity_db_per_vrms"
         private const val KEY_DEVICE_BINDINGS = "device_profile_bindings_json"
         private const val KEY_CUSTOM_PRESETS = "custom_presets_json"
+
+        fun defaultSensitivityDbPerVrms(presetId: String, category: String): Float {
+            return when {
+                presetId.contains("monarch_mk4") -> 126.0f
+                presetId.contains("monarch_mk3") -> 120.0f
+                presetId.contains("monarch_mk2") -> 118.0f
+                presetId.contains("hype4") -> 121.0f
+                presetId.contains("blessing3") || presetId.contains("dusk") -> 120.0f
+                presetId.contains("hexa") || presetId.contains("zero_red") -> 117.0f
+                presetId.contains("ie600") || presetId.contains("ie900") -> 118.0f
+                presetId.contains("hd600") || presetId.contains("hd650") -> 105.0f
+                presetId.contains("hd800s") -> 107.0f
+                presetId.contains("sundara") || presetId.contains("edition_xs") -> 109.0f
+                presetId.contains("airpods_max") -> 110.0f
+                category.equals("Over-Ear", true) -> 108.0f
+                category.equals("Wireless / TWS", true) -> 112.0f
+                else -> 118.0f
+            }
+        }
 
         val FALLBACK_PRESETS: List<SavedPeqPreset> = listOf(
             SavedPeqPreset(
@@ -81,7 +105,12 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         val notifControls = prefs.getBoolean(KEY_NOTIF_CONTROLS, false)
         val autoSwitch = prefs.getBoolean(KEY_AUTO_SWITCH, true)
         val autoUnlockUsb = prefs.getBoolean(KEY_AUTO_UNLOCK_USB, false)
+        val btHeadroom = prefs.getBoolean(KEY_BT_HEADROOM, true)
         val dacTargetGain = prefs.getFloat(KEY_DAC_TARGET_GAIN, 0.0f).coerceIn(-30f, 0f)
+        val macroTilt = prefs.getFloat(KEY_MACRO_TILT, 0.0f).coerceIn(-2.0f, 2.0f)
+        val macroBass = prefs.getFloat(KEY_MACRO_BASS, 0.0f).coerceIn(-6.0f, 6.0f)
+        val dacVrmsOverride = prefs.getFloat(KEY_DAC_VRMS_OVERRIDE, 0.0f).coerceIn(0f, 8f)
+        val iemSensitivity = prefs.getFloat(KEY_IEM_SENSITIVITY, 120.0f).coerceIn(85f, 135f)
         val bindings = parseDeviceBindings(prefs.getString(KEY_DEVICE_BINDINGS, "{}") ?: "{}")
         val customs = parseCustomPresets(prefs.getString(KEY_CUSTOM_PRESETS, "[]") ?: "[]")
 
@@ -93,7 +122,12 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
             notificationControlsEnabled = notifControls,
             autoSwitchByDevice = autoSwitch,
             autoUnlockUsbOnPlug = autoUnlockUsb,
+            btAacHeadroomEnabled = btHeadroom,
             dacTargetGainDb = dacTargetGain,
+            macroTiltDbPerOct = macroTilt,
+            macroBassShelfDb = macroBass,
+            dacVrmsOverride = dacVrmsOverride,
+            iemSensitivityDbPerVrms = iemSensitivity,
             deviceProfileMap = bindings,
             customPresets = customs,
         )
@@ -107,7 +141,12 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         notificationControlsEnabled: Boolean,
         autoSwitchByDevice: Boolean,
         autoUnlockUsbOnPlug: Boolean,
+        btAacHeadroomEnabled: Boolean,
         dacTargetGainDb: Float,
+        macroTiltDbPerOct: Float,
+        macroBassShelfDb: Float,
+        dacVrmsOverride: Float,
+        iemSensitivityDbPerVrms: Float,
     ) {
         prefs.edit()
             .putString(KEY_ACTIVE_PRESET, activePresetId)
@@ -117,7 +156,12 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
             .putBoolean(KEY_NOTIF_CONTROLS, notificationControlsEnabled)
             .putBoolean(KEY_AUTO_SWITCH, autoSwitchByDevice)
             .putBoolean(KEY_AUTO_UNLOCK_USB, autoUnlockUsbOnPlug)
+            .putBoolean(KEY_BT_HEADROOM, btAacHeadroomEnabled)
             .putFloat(KEY_DAC_TARGET_GAIN, dacTargetGainDb.coerceIn(-30f, 0f))
+            .putFloat(KEY_MACRO_TILT, macroTiltDbPerOct.coerceIn(-2.0f, 2.0f))
+            .putFloat(KEY_MACRO_BASS, macroBassShelfDb.coerceIn(-6.0f, 6.0f))
+            .putFloat(KEY_DAC_VRMS_OVERRIDE, dacVrmsOverride.coerceIn(0f, 8f))
+            .putFloat(KEY_IEM_SENSITIVITY, iemSensitivityDbPerVrms.coerceIn(85f, 135f))
             .apply()
     }
 
