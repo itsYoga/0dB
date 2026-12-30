@@ -13,8 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -152,19 +150,13 @@ fun EarCanalSweepDialog(
                     Text("Sweep Frequency", color = AppleColors.LabelSecondary, fontSize = 12.sp)
                     Text("2 kHz – 12 kHz", color = AppleColors.LabelTertiary, fontSize = 12.sp)
                 }
-                Slider(
+                StudioSlider(
                     value = hzToSweepNorm(freqHz),
                     onValueChange = {
                         autoSweeping = false
                         freqHz = sweepNormToHz(it)
                     },
                     valueRange = 0f..1f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = AppleColors.SystemBlue,
-                        activeTrackColor = AppleColors.SystemBlue,
-                        inactiveTrackColor = AppleColors.TertiaryFill,
-                    ),
-                    modifier = Modifier.height(30.dp),
                 )
 
                 Spacer(Modifier.height(6.dp))
@@ -174,16 +166,11 @@ fun EarCanalSweepDialog(
                     Text("Tone Level (Safe Cap)", color = AppleColors.LabelSecondary, fontSize = 12.sp)
                     Text("${levelDbfs.toInt()} dBFS", style = TabularNumberStyle.copy(color = AppleColors.LabelTertiary, fontSize = 12.sp))
                 }
-                Slider(
+                StudioSlider(
                     value = levelDbfs.toFloat(),
                     onValueChange = { levelDbfs = it.toDouble() },
                     valueRange = -36f..-14f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = AppleColors.LabelSecondary,
-                        activeTrackColor = AppleColors.LabelSecondary,
-                        inactiveTrackColor = AppleColors.TertiaryFill,
-                    ),
-                    modifier = Modifier.height(30.dp),
+                    activeColor = AppleColors.LabelSecondary,
                 )
 
                 Spacer(Modifier.height(12.dp))

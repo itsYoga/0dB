@@ -280,4 +280,94 @@ object ZeroDbIcons {
             }
         }
     }
+
+    val Settings: ImageVector by lazy {
+        strokeIcon("Settings") {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                // Inner circle
+                moveTo(12f, 9f); curveTo(13.66f, 9f, 15f, 10.34f, 15f, 12f)
+                curveTo(15f, 13.66f, 13.66f, 15f, 12f, 15f)
+                curveTo(10.34f, 15f, 9f, 13.66f, 9f, 12f)
+                curveTo(9f, 10.34f, 10.34f, 9f, 12f, 9f)
+                // Clean outer gear ticks
+                moveTo(12f, 3f); verticalLineTo(5.2f)
+                moveTo(12f, 18.8f); verticalLineTo(21f)
+                moveTo(3f, 12f); horizontalLineTo(5.2f)
+                moveTo(18.8f, 12f); horizontalLineTo(21f)
+                moveTo(5.64f, 5.64f); lineTo(7.2f, 7.2f)
+                moveTo(16.8f, 16.8f); lineTo(18.36f, 18.36f)
+                moveTo(18.36f, 5.64f); lineTo(16.8f, 7.2f)
+                moveTo(7.2f, 16.8f); lineTo(5.64f, 18.36f)
+            }
+        }
+    }
+
+    val Headphones: ImageVector by lazy {
+        strokeIcon("Headphones") {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.85f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(3f, 18f); verticalLineTo(12f)
+                curveTo(3f, 7.03f, 7.03f, 3f, 12f, 3f)
+                curveTo(16.97f, 3f, 21f, 7.03f, 21f, 12f)
+                verticalLineTo(18f)
+                moveTo(21f, 19f); curveTo(21f, 20.1f, 20.1f, 21f, 19f, 21f)
+                horizontalLineTo(18f); curveTo(16.9f, 21f, 16f, 20.1f, 16f, 19f)
+                verticalLineTo(16f); curveTo(16f, 14.9f, 16.9f, 14f, 18f, 14f)
+                horizontalLineTo(21f); verticalLineTo(19f)
+                moveTo(3f, 19f); curveTo(3f, 20.1f, 3.9f, 21f, 5f, 21f)
+                horizontalLineTo(6f); curveTo(7.1f, 21f, 8f, 20.1f, 8f, 19f)
+                verticalLineTo(16f); curveTo(8f, 14.9f, 7.1f, 14f, 6f, 14f)
+                horizontalLineTo(3f); verticalLineTo(19f)
+            }
+        }
+    }
+
+    val Bluetooth: ImageVector by lazy {
+        strokeIcon("Bluetooth") {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 1.9f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(7f, 7f); lineTo(17f, 17f); lineTo(12f, 22f); verticalLineTo(2f)
+                lineTo(17f, 7f); lineTo(7f, 17f)
+            }
+        }
+    }
+
+    val ChevronRight: ImageVector by lazy {
+        strokeIcon("ChevronRight") {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+                strokeLineJoin = StrokeJoin.Round,
+            ) {
+                moveTo(9f, 6f); lineTo(15f, 12f); lineTo(9f, 18f)
+            }
+        }
+    }
+
+    val Close: ImageVector by lazy {
+        strokeIcon("Close") {
+            path(
+                stroke = SolidColor(Color.White),
+                strokeLineWidth = 2.0f,
+                strokeLineCap = StrokeCap.Round,
+            ) {
+                moveTo(6f, 6f); lineTo(18f, 18f)
+                moveTo(18f, 6f); lineTo(6f, 18f)
+            }
+        }
+    }
 }

@@ -1,6 +1,7 @@
 package com.zerodb.audio.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
@@ -22,8 +23,6 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -44,6 +43,7 @@ import com.zerodb.audio.ui.components.AppleRow
 import com.zerodb.audio.ui.components.AppleSectionHeader
 import com.zerodb.audio.ui.components.AppleSegmentedControl
 import com.zerodb.audio.ui.components.EarCanalSweepDialog
+import com.zerodb.audio.ui.components.StudioSlider
 import com.zerodb.audio.ui.icons.ZeroDbIcons
 import com.zerodb.audio.ui.peq.PeqBandUi
 import com.zerodb.audio.ui.peq.PeqFilterKind
@@ -90,7 +90,7 @@ fun EqualizerScreen(
             .fillMaxSize()
             .background(AppleColors.SystemBackground)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         // Apple Navigation Header: Large Title + clean Blue Text Actions
         Row(
@@ -231,8 +231,10 @@ fun EqualizerScreen(
             AppleRow(
                 title = "Ear-Canal Resonance Scan",
                 subtitle = "60s 2–12 kHz sweep to notch personal IEM treble peaks",
-                titleColor = AppleColors.SystemBlue,
-                valueText = "Start  ›",
+                leadingIcon = ZeroDbIcons.EqWave,
+                leadingTint = AppleColors.SystemBlue,
+                titleColor = AppleColors.LabelPrimary,
+                valueText = "Start",
                 valueColor = AppleColors.SystemBlue,
                 onClick = { showEarSweepDialog = true },
             )
@@ -253,10 +255,11 @@ fun EqualizerScreen(
                 val freqStr = if (band.freqHz >= 1000.0) "${"%.1f".format(band.freqHz / 1000.0)}k" else "${band.freqHz.toInt()}"
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .background(if (isSel) AppleColors.SystemBlue else AppleColors.SecondarySurface)
+                        .then(if (!isSel) Modifier.border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(11.dp)) else Modifier)
                         .clickable { onSelectBand(band.id) }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .padding(horizontal = 13.dp, vertical = 8.dp),
                 ) {
                     Text(
                         text = "${idx + 1} · $freqStr Hz",
@@ -346,16 +349,11 @@ fun EqualizerScreen(
                             ) { Text("+", color = AppleColors.LabelPrimary, fontSize = 15.sp) }
                         }
                     }
-                    Slider(
+                    Spacer(Modifier.height(4.dp))
+                    StudioSlider(
                         value = selectedBand.gainDb.toFloat(),
                         onValueChange = { g -> onUpdateBand(selectedBand.copy(gainDb = g.toDouble())) },
                         valueRange = -12f..12f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = AppleColors.SystemBlue,
-                            activeTrackColor = AppleColors.SystemBlue,
-                            inactiveTrackColor = AppleColors.TertiaryFill,
-                        ),
-                        modifier = Modifier.height(30.dp),
                     )
                 }
 
@@ -463,19 +461,14 @@ private fun AppleSliderRow(
 ) {
     Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(title, color = AppleColors.LabelPrimary, fontSize = 15.sp)
-            Text(readout, style = TabularNumberStyle.copy(color = AppleColors.LabelSecondary, fontSize = 15.sp))
+            Text(title, color = AppleColors.LabelPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
+            Text(readout, style = TabularNumberStyle.copy(color = AppleColors.LabelSecondary, fontSize = 14.sp))
         }
-        Slider(
+        Spacer(Modifier.height(4.dp))
+        StudioSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
-            colors = SliderDefaults.colors(
-                thumbColor = AppleColors.SystemBlue,
-                activeTrackColor = AppleColors.SystemBlue,
-                inactiveTrackColor = AppleColors.TertiaryFill,
-            ),
-            modifier = Modifier.height(30.dp),
         )
     }
 }

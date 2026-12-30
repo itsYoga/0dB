@@ -1,6 +1,7 @@
 package com.zerodb.audio.ui.screens
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -90,7 +91,7 @@ fun ProfilesScreen(
             .fillMaxSize()
             .background(AppleColors.SystemBackground)
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 16.dp, vertical = 12.dp),
+            .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
         Row(
             modifier = Modifier
@@ -120,9 +121,10 @@ fun ProfilesScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(12.dp))
                 .background(AppleColors.SecondarySurface)
-                .padding(horizontal = 12.dp, vertical = 10.dp),
+                .border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(12.dp))
+                .padding(horizontal = 14.dp, vertical = 11.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Icon(ZeroDbIcons.Search, contentDescription = null, tint = AppleColors.LabelSecondary, modifier = Modifier.size(16.dp))
@@ -163,10 +165,11 @@ fun ProfilesScreen(
                 val isSel = cat == selectedCategory
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .clip(RoundedCornerShape(11.dp))
                         .background(if (isSel) AppleColors.SystemBlue else AppleColors.SecondarySurface)
+                        .then(if (!isSel) Modifier.border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(11.dp)) else Modifier)
                         .clickable { selectedCategory = cat }
-                        .padding(horizontal = 12.dp, vertical = 7.dp),
+                        .padding(horizontal = 13.dp, vertical = 7.5.dp),
                 ) {
                     Text(
                         text = cat,

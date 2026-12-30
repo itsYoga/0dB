@@ -64,12 +64,12 @@ fun PeqGraphCanvas(
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(210.dp),
+            .height(225.dp),
     ) {
         Canvas(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(horizontal = 14.dp, vertical = 16.dp)
+                .padding(start = 14.dp, end = 14.dp, top = 22.dp, bottom = 26.dp)
                 .pointerInput(Unit) {
                     detectTapGestures { offset ->
                         val w = size.width.toFloat().coerceAtLeast(1f)
@@ -199,19 +199,30 @@ fun PeqGraphCanvas(
 
         Text(
             text = "+12 dB",
-            style = TabularNumberStyle.copy(fontSize = 10.sp, color = AppleColors.LabelTertiary),
-            modifier = Modifier.align(Alignment.TopStart).padding(start = 12.dp, top = 6.dp),
+            style = TabularNumberStyle.copy(fontSize = 10.sp, color = labelTertiaryColor),
+            modifier = Modifier.align(Alignment.TopStart).padding(start = 14.dp, top = 7.dp),
         )
         Text(
             text = "-12 dB",
-            style = TabularNumberStyle.copy(fontSize = 10.sp, color = AppleColors.LabelTertiary),
-            modifier = Modifier.align(Alignment.BottomStart).padding(start = 12.dp, bottom = 6.dp),
+            style = TabularNumberStyle.copy(fontSize = 10.sp, color = labelTertiaryColor),
+            modifier = Modifier.align(Alignment.BottomStart).padding(start = 14.dp, bottom = 24.dp),
         )
-        Text(
-            text = "20 Hz – 20 kHz",
-            style = TabularNumberStyle.copy(fontSize = 10.sp, color = AppleColors.LabelTertiary),
-            modifier = Modifier.align(Alignment.BottomEnd).padding(end = 12.dp, bottom = 6.dp),
-        )
+
+        // Pro-Q style crisp logarithmic frequency axis labels
+        androidx.compose.foundation.layout.Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .align(Alignment.BottomCenter)
+                .padding(horizontal = 14.dp, vertical = 6.dp),
+            horizontalArrangement = androidx.compose.foundation.layout.Arrangement.SpaceBetween,
+        ) {
+            listOf("20 Hz", "100", "500", "1 kHz", "5k", "20 kHz").forEach { lbl ->
+                Text(
+                    text = lbl,
+                    style = TabularNumberStyle.copy(fontSize = 10.sp, color = labelTertiaryColor),
+                )
+            }
+        }
     }
 }
 
