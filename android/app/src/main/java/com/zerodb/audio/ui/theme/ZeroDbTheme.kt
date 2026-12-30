@@ -1,5 +1,7 @@
 package com.zerodb.audio.ui.theme
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -8,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -163,7 +166,45 @@ fun ZeroDbTheme(
     themeMode: AppThemeMode = AppThemeMode.DAYLIGHT,
     content: @Composable () -> Unit,
 ) {
-    val palette = paletteFor(themeMode)
+    val target = paletteFor(themeMode)
+    val animSpec = tween<Color>(durationMillis = 220)
+
+    val bg by animateColorAsState(target.systemBackground, animSpec, label = "bg")
+    val surface by animateColorAsState(target.secondarySurface, animSpec, label = "surface")
+    val tertiary by animateColorAsState(target.tertiaryFill, animSpec, label = "tertiary")
+    val activeSeg by animateColorAsState(target.activeSegment, animSpec, label = "activeSeg")
+    val border by animateColorAsState(target.cardBorder, animSpec, label = "border")
+    val separator by animateColorAsState(target.separator, animSpec, label = "sep")
+    val grid by animateColorAsState(target.subtleGrid, animSpec, label = "grid")
+    val labelPri by animateColorAsState(target.labelPrimary, animSpec, label = "labelPri")
+    val labelSec by animateColorAsState(target.labelSecondary, animSpec, label = "labelSec")
+    val labelTer by animateColorAsState(target.labelTertiary, animSpec, label = "labelTer")
+    val accent by animateColorAsState(target.accent, animSpec, label = "accent")
+    val accentFill by animateColorAsState(target.accentFill, animSpec, label = "accentFill")
+    val positive by animateColorAsState(target.positive, animSpec, label = "pos")
+    val warning by animateColorAsState(target.warning, animSpec, label = "warn")
+    val destructive by animateColorAsState(target.destructive, animSpec, label = "dest")
+
+    val palette = ZeroDbPalette(
+        isLight = target.isLight,
+        systemBackground = bg,
+        secondarySurface = surface,
+        tertiaryFill = tertiary,
+        activeSegment = activeSeg,
+        cardBorder = border,
+        separator = separator,
+        subtleGrid = grid,
+        labelPrimary = labelPri,
+        labelSecondary = labelSec,
+        labelTertiary = labelTer,
+        accent = accent,
+        accentFill = accentFill,
+        onAccent = target.onAccent,
+        positive = positive,
+        warning = warning,
+        destructive = destructive,
+    )
+
     val colorScheme = if (palette.isLight) {
         lightColorScheme(
             primary = palette.accent,

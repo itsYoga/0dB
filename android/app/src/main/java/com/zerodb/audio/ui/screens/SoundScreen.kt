@@ -1,6 +1,11 @@
 package com.zerodb.audio.ui.screens
 
 import android.os.SystemClock
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -39,7 +45,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -55,6 +63,7 @@ import com.zerodb.audio.ui.components.AppleInsetDivider
 import com.zerodb.audio.ui.components.AppleRow
 import com.zerodb.audio.ui.components.AppleSectionHeader
 import com.zerodb.audio.ui.components.AppleSwitch
+import com.zerodb.audio.ui.components.LiveSplBar
 import com.zerodb.audio.ui.components.MiniPeqSparkline
 import com.zerodb.audio.ui.components.StudioBentoCard
 import com.zerodb.audio.ui.components.StudioIconBadge
@@ -68,12 +77,12 @@ import com.zerodb.audio.ui.theme.TabularNumberStyle
 import kotlinx.coroutines.delay
 
 /**
- * Serene, Flagship Home Dashboard inspired by Apple Music, Sonos, Things 3, and Nothing X:
- * - Clean header with active output pill + dedicated Settings gear sheet
- * - Hero Now Playing card
- * - Side-by-side Bento tiles (Live PEQ Sparkline + Calibrated dB SPL Meter)
- * - Focused USB-C DAC hardware gain controller with tactile CTA
- * - Active Headphone Profile quick-link card
+ * HCI-Engineered Flagship Home Dashboard:
+ * - Ergonomic 44dp+ header actions with live theme-swatch affordance
+ * - Hero Now Playing card with offline artwork & ambient tint
+ * - Pre-attentive Bento tiles (Live PEQ Sparkline + Calibrated dB SPL Gauge Bar + clear tap cues)
+ * - Context-aware USB-C DAC hardware card (calm Standby scan vs. active 0 dB Unlock CTA)
+ * - One-tap Headphone Profile & Auto-Routing card
  */
 @Composable
 fun SoundScreen(
@@ -133,6 +142,7 @@ fun SoundScreen(
 ) {
     var showDisclosureDialog by remember { mutableStateOf(false) }
     var showSettingsSheet by remember { mutableStateOf(false) }
+    val haptic = LocalHapticFeedback.current
 
     Column(
         modifier = Modifier
@@ -141,7 +151,7 @@ fun SoundScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        // 0. Flagship Minimal Header: 0dB + Live Output Indicator + Theme & Settings Actions
+        // 0. Flagship Minimal Header: 0dB + Live Output Indicator + Ergonomic Theme & Settings Controls
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -149,7 +159,7 @@ fun SoundScreen(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Column {
+            Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "0dB",
                     style = MaterialTheme.typography.displaySmall,
@@ -184,17 +194,28 @@ fun SoundScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Box(
+                // Interactive Theme Switcher Pill with live accent swatch affordance (min 40dp height)
+                Row(
                     modifier = Modifier
+                        .heightIn(min = 40.dp)
                         .clip(CircleShape)
                         .background(AppleColors.SecondarySurface)
                         .border(0.5.dp, AppleColors.CardBorder, CircleShape)
                         .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             val all = AppThemeMode.entries
                             onSelectThemeMode(all[(all.indexOf(themeMode) + 1) % all.size])
                         }
                         .padding(horizontal = 12.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(9.dp)
+                            .clip(CircleShape)
+                            .background(AppleColors.SystemBlue),
+                    )
                     Text(
                         text = themeMode.label,
                         color = AppleColors.LabelPrimary,
@@ -203,20 +224,24 @@ fun SoundScreen(
                     )
                 }
 
+                // 40dp Ergonomic Settings Gear Button
                 Box(
                     modifier = Modifier
-                        .size(36.dp)
+                        .size(40.dp)
                         .clip(CircleShape)
                         .background(AppleColors.SecondarySurface)
                         .border(0.5.dp, AppleColors.CardBorder, CircleShape)
-                        .clickable { showSettingsSheet = true },
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSettingsSheet = true
+                        },
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
                         imageVector = ZeroDbIcons.StudioGear,
                         contentDescription = "Settings",
                         tint = AppleColors.LabelPrimary,
-                        modifier = Modifier.size(18.dp),
+                        modifier = Modifier.size(19.dp),
                     )
                 }
             }
@@ -336,15 +361,24 @@ fun SoundScreen(
                         }
 
                         Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(onClick = onMediaPrev, modifier = Modifier.size(34.dp)) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onMediaPrev()
+                                },
+                                modifier = Modifier.size(38.dp),
+                            ) {
                                 Icon(ZeroDbIcons.SkipPrevious, contentDescription = "Prev", tint = AppleColors.LabelSecondary, modifier = Modifier.size(18.dp))
                             }
                             Box(
                                 modifier = Modifier
-                                    .size(38.dp)
+                                    .size(40.dp)
                                     .clip(CircleShape)
                                     .background(AppleColors.SystemBlue)
-                                    .clickable(onClick = onMediaPlayPause),
+                                    .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        onMediaPlayPause()
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 Icon(
@@ -354,7 +388,13 @@ fun SoundScreen(
                                     modifier = Modifier.size(18.dp),
                                 )
                             }
-                            IconButton(onClick = onMediaNext, modifier = Modifier.size(34.dp)) {
+                            IconButton(
+                                onClick = {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onMediaNext()
+                                },
+                                modifier = Modifier.size(38.dp),
+                            ) {
                                 Icon(ZeroDbIcons.SkipNext, contentDescription = "Next", tint = AppleColors.LabelSecondary, modifier = Modifier.size(18.dp))
                             }
                         }
@@ -399,14 +439,14 @@ fun SoundScreen(
 
         Spacer(Modifier.height(14.dp))
 
-        // 2. Two-Column Flagship Bento Dashboard (Live PEQ Sparkline + Calibrated dB SPL)
+        // 2. Two-Column Flagship Bento Dashboard (Live PEQ Sparkline + Calibrated dB SPL Gauge)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(IntrinsicSize.Max),
             horizontalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Left Bento Tile: Parametric EQ with Live Mini Curve
+            // Left Bento Tile: Parametric EQ with Live Mini Curve + explicit "Edit ›" affordance
             StudioBentoCard(
                 modifier = Modifier
                     .weight(1f)
@@ -428,7 +468,7 @@ fun SoundScreen(
                     AppleSwitch(checked = peqEnabled, onCheckedChange = onTogglePeqEnabled)
                 }
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
                 MiniPeqSparkline(
                     bands = peqBands,
@@ -437,28 +477,39 @@ fun SoundScreen(
                     macroBassShelfDb = macroBassShelfDb.toDouble(),
                 )
 
-                Spacer(Modifier.height(12.dp))
+                Spacer(Modifier.height(10.dp))
 
                 Text(
                     text = activeProfileName,
                     color = AppleColors.LabelPrimary,
-                    fontSize = 14.sp,
+                    fontSize = 13.5.sp,
+                    lineHeight = 17.sp,
                     fontWeight = FontWeight.SemiBold,
-                    maxLines = 1,
+                    maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = if (peqEnabled) {
-                        "Preamp ${"%.1f".format(autoPreampDb)} dB"
-                    } else {
-                        "Bypassed"
-                    },
-                    style = TabularNumberStyle.copy(color = AppleColors.LabelSecondary, fontSize = 12.sp),
-                    maxLines = 1,
-                )
+                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(6.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = if (peqEnabled) "${"%.1f".format(autoPreampDb)} dB" else "Bypassed",
+                        style = TabularNumberStyle.copy(color = AppleColors.LabelSecondary, fontSize = 12.sp),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "Edit ›",
+                        color = AppleColors.SystemBlue,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
 
-            // Right Bento Tile: Live Calibrated dB SPL Meter
+            // Right Bento Tile: Live Calibrated dB SPL Meter + Pre-Attentive Gauge Bar
             val spl = splEstimate
             val tierColor = when (spl?.tier) {
                 SplSafetyTier.SAFE -> AppleColors.SystemGreen
@@ -493,7 +544,7 @@ fun SoundScreen(
                     )
                 }
 
-                Spacer(Modifier.height(10.dp))
+                Spacer(Modifier.height(6.dp))
 
                 Row(verticalAlignment = Alignment.Bottom) {
                     Text(
@@ -515,39 +566,65 @@ fun SoundScreen(
                     )
                 }
 
-                Spacer(Modifier.weight(1f))
+                Spacer(Modifier.height(8.dp))
+
+                LiveSplBar(
+                    splDb = spl?.listeningSplDb,
+                    tierColor = tierColor,
+                )
+
+                Spacer(Modifier.height(8.dp))
 
                 Text(
                     text = spl?.safeDurationLabel ?: "Calibrating…",
                     color = tierColor,
-                    fontSize = 12.5.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                Text(
-                    text = spl?.let { "${"%.1f".format(it.dacVrms)} Vrms · ${"%.0f".format(it.sensitivityDbPerVrms)} dB/V" } ?: "",
-                    style = TabularNumberStyle.copy(color = AppleColors.LabelTertiary, fontSize = 11.5.sp),
-                    maxLines = 1,
-                )
+                Spacer(Modifier.weight(1f))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = spl?.let { "${"%.1f".format(it.dacVrms)}V · ${"%.0f".format(it.sensitivityDbPerVrms)}" } ?: "",
+                        style = TabularNumberStyle.copy(color = AppleColors.LabelTertiary, fontSize = 11.sp),
+                        maxLines = 1,
+                    )
+                    Text(
+                        text = "Calibrate ›",
+                        color = AppleColors.SystemBlue,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                }
             }
         }
 
         Spacer(Modifier.height(18.dp))
 
-        // 3. Dedicated USB-C DAC Hardware Stage Card
+        // 3. Context-Aware USB-C DAC Hardware Stage Card
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             AppleSectionHeader("USB-C DAC Hardware")
-            IconButton(onClick = onRescanUsb, modifier = Modifier.size(28.dp)) {
+            IconButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onRescanUsb()
+                },
+                modifier = Modifier.size(36.dp),
+            ) {
                 Icon(
                     imageVector = ZeroDbIcons.Refresh,
                     contentDescription = "Rescan USB DAC",
                     tint = AppleColors.SystemBlue,
-                    modifier = Modifier.size(16.dp),
+                    modifier = Modifier.size(17.dp),
                 )
             }
         }
@@ -560,7 +637,11 @@ fun SoundScreen(
                 ) {
                     StudioIconBadge(
                         icon = ZeroDbIcons.UsbDac,
-                        tint = if (dacUnlockedZeroDb) AppleColors.SystemGreen else AppleColors.SystemBlue,
+                        tint = when {
+                            dacUnlockedZeroDb -> AppleColors.SystemGreen
+                            usbConnected -> AppleColors.SystemBlue
+                            else -> AppleColors.LabelSecondary
+                        },
                     )
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -585,14 +666,25 @@ fun SoundScreen(
                         modifier = Modifier
                             .clip(CircleShape)
                             .background(
-                                if (dacUnlockedZeroDb) AppleColors.SystemGreen.copy(alpha = 0.14f)
-                                else AppleColors.TertiaryFill,
+                                when {
+                                    dacUnlockedZeroDb -> AppleColors.SystemGreen.copy(alpha = 0.14f)
+                                    usbConnected -> AppleColors.SystemBlue.copy(alpha = 0.12f)
+                                    else -> AppleColors.TertiaryFill
+                                },
                             )
                             .padding(horizontal = 10.dp, vertical = 4.dp),
                     ) {
                         Text(
-                            text = if (dacUnlockedZeroDb) "0 dB" else if (usbConnected) "Locked" else "Standby",
-                            color = if (dacUnlockedZeroDb) AppleColors.SystemGreen else AppleColors.LabelSecondary,
+                            text = when {
+                                dacUnlockedZeroDb -> "0 dB"
+                                usbConnected -> "Ready"
+                                else -> "Standby"
+                            },
+                            color = when {
+                                dacUnlockedZeroDb -> AppleColors.SystemGreen
+                                usbConnected -> AppleColors.SystemBlue
+                                else -> AppleColors.LabelSecondary
+                            },
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
@@ -608,44 +700,62 @@ fun SoundScreen(
                     )
                 }
 
-                if (usbConnected) {
-                    Spacer(Modifier.height(14.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                    ) {
-                        Text("Hardware Gain Target", color = AppleColors.LabelSecondary, fontSize = 13.sp)
-                        Text(
-                            text = "${"%.1f".format(dacTargetGainDb)} dB",
-                            style = TabularNumberStyle.copy(
-                                color = AppleColors.SystemBlue,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                            ),
+                // Smoothly reveal hardware gain slider only when a USB DAC is physically attached
+                AnimatedVisibility(
+                    visible = usbConnected,
+                    enter = fadeIn() + expandVertically(),
+                    exit = fadeOut() + shrinkVertically(),
+                ) {
+                    Column {
+                        Spacer(Modifier.height(14.dp))
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Text("Hardware Gain Target", color = AppleColors.LabelSecondary, fontSize = 13.sp)
+                            Text(
+                                text = "${"%.1f".format(dacTargetGainDb)} dB",
+                                style = TabularNumberStyle.copy(
+                                    color = AppleColors.SystemBlue,
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
+                            )
+                        }
+                        Spacer(Modifier.height(2.dp))
+                        StudioSlider(
+                            value = dacTargetGainDb,
+                            onValueChange = { raw ->
+                                onSetDacTargetGainDb(kotlin.math.round(raw).coerceIn(-30f, 0f))
+                            },
+                            valueRange = -30f..0f,
+                            centerZero = false,
                         )
                     }
-                    Spacer(Modifier.height(4.dp))
-                    StudioSlider(
-                        value = dacTargetGainDb,
-                        onValueChange = { raw ->
-                            onSetDacTargetGainDb(kotlin.math.round(raw).coerceIn(-30f, 0f))
-                        },
-                        valueRange = -30f..0f,
-                    )
                 }
 
                 Spacer(Modifier.height(14.dp))
 
+                // Nielsen Error Prevention: calm tonal Scan CTA when unplugged; vibrant Primary Unlock CTA when DAC is connected
                 StudioPrimaryButton(
                     text = when {
+                        !usbConnected -> "Scan for USB-C DAC"
                         dacTargetGainDb != 0.0f -> "Apply ${"%.1f".format(dacTargetGainDb)} dB Hardware Gain"
                         dacUnlockedZeroDb -> "Re-apply 0.0 dB Hardware Gain"
                         else -> "Unlock Hardware Volume to 0 dB"
                     },
-                    icon = ZeroDbIcons.GainUnlock,
-                    containerColor = if (dacUnlockedZeroDb) AppleColors.TertiaryFill else AppleColors.SystemBlue,
-                    contentColor = if (dacUnlockedZeroDb) AppleColors.LabelPrimary else AppleColors.OnAccent,
-                    onClick = onUnlockZeroDb,
+                    icon = if (usbConnected) ZeroDbIcons.GainUnlock else ZeroDbIcons.Refresh,
+                    containerColor = when {
+                        !usbConnected -> AppleColors.TertiaryFill
+                        dacUnlockedZeroDb -> AppleColors.TertiaryFill
+                        else -> AppleColors.SystemBlue
+                    },
+                    contentColor = when {
+                        !usbConnected -> AppleColors.LabelPrimary
+                        dacUnlockedZeroDb -> AppleColors.LabelPrimary
+                        else -> AppleColors.OnAccent
+                    },
+                    onClick = if (usbConnected) onUnlockZeroDb else onRescanUsb,
                 )
             }
         }

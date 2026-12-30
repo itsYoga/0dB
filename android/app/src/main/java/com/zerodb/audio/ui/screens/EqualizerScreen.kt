@@ -5,7 +5,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +13,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -33,7 +33,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -53,6 +55,13 @@ import com.zerodb.audio.ui.theme.AppleColors
 import com.zerodb.audio.ui.theme.TabularNumberStyle
 import kotlin.math.ln
 
+/**
+ * HCI-Optimized Parametric EQ Workspace (Gestalt Proximity & Direct Manipulation):
+ * 1. Interactive PEQ Graph (with floating Drag HUD, crosshairs & double-tap 0 dB reset)
+ * 2. Band Selector Strip directly beneath the graph (zero visual detachment)
+ * 3. Selected Band Inspector immediately below (Type, Freq, bipolar Gain + 40dp steppers, Q)
+ * 4. Macro Taste Overlay (B&K 5128 / JM-1 Tilt & Sub-Bass) + Ear-Canal Resonance Scan
+ */
 @Composable
 fun EqualizerScreen(
     bands: List<PeqBandUi>,
@@ -84,6 +93,7 @@ fun EqualizerScreen(
     var importText by remember { mutableStateOf("") }
     var saveName by remember { mutableStateOf("") }
     val selectedBand = bands.firstOrNull { it.id == selectedBandId } ?: bands.firstOrNull()
+    val haptic = LocalHapticFeedback.current
 
     Column(
         modifier = Modifier
@@ -92,7 +102,7 @@ fun EqualizerScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 18.dp, vertical = 14.dp),
     ) {
-        // Apple Navigation Header: Large Title + clean Blue Text Actions
+        // Apple Navigation Header: Large Title + ergonomic text actions
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -107,21 +117,36 @@ fun EqualizerScreen(
                     color = AppleColors.SystemBlue,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clickable(onClick = onExportAutoEqTxt),
+                    modifier = Modifier
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onExportAutoEqTxt()
+                        }
+                        .padding(vertical = 4.dp),
                 )
                 Text(
                     text = "Import",
                     color = AppleColors.SystemBlue,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clickable { showImportDialog = true },
+                    modifier = Modifier
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showImportDialog = true
+                        }
+                        .padding(vertical = 4.dp),
                 )
                 Text(
                     text = "Save",
                     color = AppleColors.SystemBlue,
                     fontSize = 15.sp,
                     fontWeight = FontWeight.Medium,
-                    modifier = Modifier.clickable { showSaveDialog = true },
+                    modifier = Modifier
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showSaveDialog = true
+                        }
+                        .padding(vertical = 4.dp),
                 )
             }
         }
@@ -151,25 +176,30 @@ fun EqualizerScreen(
                 trailing = {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        // Tactile Hold-to-Compare A/B Bypass with haptic press & release
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
+                                .heightIn(min = 34.dp)
+                                .clip(RoundedCornerShape(9.dp))
                                 .background(if (temporaryAbBypass) AppleColors.SystemBlue else AppleColors.TertiaryFill)
                                 .pointerInput(Unit) {
                                     detectTapGestures(
                                         onPress = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                             onSetTemporaryAbBypass(true)
                                             try {
                                                 tryAwaitRelease()
                                             } finally {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                 onSetTemporaryAbBypass(false)
                                             }
                                         },
                                     )
                                 }
-                                .padding(horizontal = 10.dp, vertical = 5.dp),
+                                .padding(horizontal = 11.dp, vertical = 6.dp),
+                            contentAlignment = Alignment.Center,
                         ) {
                             Text(
                                 text = if (temporaryAbBypass) "ORIGINAL" else "Hold A/B",
@@ -183,66 +213,21 @@ fun EqualizerScreen(
                             color = AppleColors.SystemBlue,
                             fontSize = 14.sp,
                             fontWeight = FontWeight.Medium,
-                            modifier = Modifier.clickable(onClick = onResetFlat),
+                            modifier = Modifier
+                                .clickable {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    onResetFlat()
+                                }
+                                .padding(vertical = 4.dp),
                         )
                     }
                 },
             )
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // 1b. B&K 5128 / JM-1 Macro Taste Overlay + Ear-Canal Resonance Calibrator
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            AppleSectionHeader("Macro Taste & Ear Scan")
-            if (kotlin.math.abs(macroTiltDbPerOct) > 0.01f || kotlin.math.abs(macroBassShelfDb) > 0.01f) {
-                Text(
-                    text = "Reset Taste",
-                    color = AppleColors.SystemBlue,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .padding(end = 4.dp, bottom = 6.dp)
-                        .clickable(onClick = onResetMacroTaste),
-                )
-            }
-        }
-        AppleGroupedCard {
-            AppleSliderRow(
-                title = "Spectral Tilt (Warm ↔ Bright)",
-                readout = "${"%+.1f".format(macroTiltDbPerOct)} dB/oct",
-                value = macroTiltDbPerOct,
-                valueRange = -2.0f..2.0f,
-                onValueChange = onSetMacroTiltDbPerOct,
-            )
-            AppleInsetDivider()
-            AppleSliderRow(
-                title = "Sub-Bass Shelf (105 Hz)",
-                readout = "${"%+.1f".format(macroBassShelfDb)} dB",
-                value = macroBassShelfDb,
-                valueRange = -6.0f..6.0f,
-                onValueChange = onSetMacroBassShelfDb,
-            )
-            AppleInsetDivider()
-            AppleRow(
-                title = "Ear-Canal Resonance Scan",
-                subtitle = "60s 2–12 kHz sweep to notch personal IEM treble peaks",
-                leadingIcon = ZeroDbIcons.ResonanceScan,
-                leadingTint = AppleColors.SystemBlue,
-                titleColor = AppleColors.LabelPrimary,
-                valueText = "Start",
-                valueColor = AppleColors.SystemBlue,
-                onClick = { showEarSweepDialog = true },
-            )
-        }
-
-        Spacer(Modifier.height(16.dp))
-
-        // 2. Band Selector Strip
+        // 2. Band Selector Strip (Gestalt Proximity: immediately paired with Graph above & Inspector below)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -255,11 +240,16 @@ fun EqualizerScreen(
                 val freqStr = if (band.freqHz >= 1000.0) "${"%.1f".format(band.freqHz / 1000.0)}k" else "${band.freqHz.toInt()}"
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 38.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(if (isSel) AppleColors.SystemBlue else AppleColors.SecondarySurface)
                         .then(if (!isSel) Modifier.border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(11.dp)) else Modifier)
-                        .clickable { onSelectBand(band.id) }
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onSelectBand(band.id)
+                        }
                         .padding(horizontal = 13.dp, vertical = 8.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = "${idx + 1} · $freqStr Hz",
@@ -272,19 +262,24 @@ fun EqualizerScreen(
             if (bands.size < 16) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(10.dp))
+                        .size(38.dp)
+                        .clip(RoundedCornerShape(11.dp))
                         .background(AppleColors.SecondarySurface)
-                        .clickable(onClick = onAddBand)
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                        .border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(11.dp))
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onAddBand()
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Icon(ZeroDbIcons.Add, contentDescription = "Add Band", tint = AppleColors.SystemBlue, modifier = Modifier.size(16.dp))
+                    Icon(ZeroDbIcons.Add, contentDescription = "Add Band", tint = AppleColors.SystemBlue, modifier = Modifier.size(17.dp))
                 }
             }
         }
 
-        Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(14.dp))
 
-        // 3. Selected Band Inspector (Strict Apple Grouped Card)
+        // 3. Selected Band Inspector (Directly visible in the primary EQ editing zone!)
         if (selectedBand != null) {
             AppleSectionHeader("Band Parameters")
             AppleGroupedCard {
@@ -306,54 +301,63 @@ fun EqualizerScreen(
                     readout = "${"%.0f".format(selectedBand.freqHz)} Hz",
                     value = normFreq,
                     valueRange = 0f..1f,
+                    centerZero = false,
                     onValueChange = { nx -> onUpdateBand(selectedBand.copy(freqHz = PeqMath.normXToFreq(nx))) },
                 )
 
                 AppleInsetDivider()
 
-                // Gain with crisp Apple -0.1 / +0.1 stepper
-                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+                // Gain with ergonomic 38dp -0.1 / +0.1 steppers & bipolar center-zero detent slider
+                Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Text("Gain", color = AppleColors.LabelPrimary, fontSize = 15.sp)
+                        Text("Gain", color = AppleColors.LabelPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             Box(
                                 modifier = Modifier
+                                    .size(width = 38.dp, height = 32.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(AppleColors.TertiaryFill)
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onUpdateBand(selectedBand.copy(gainDb = (selectedBand.gainDb - 0.1).coerceIn(-12.0, 12.0)))
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                            ) { Text("−", color = AppleColors.LabelPrimary, fontSize = 15.sp) }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) { Text("−", color = AppleColors.LabelPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
 
                             Text(
                                 text = "${"%+.1f".format(selectedBand.gainDb)} dB",
-                                style = TabularNumberStyle.copy(color = AppleColors.LabelPrimary, fontSize = 15.sp),
+                                style = TabularNumberStyle.copy(
+                                    color = if (kotlin.math.abs(selectedBand.gainDb) < 0.05) AppleColors.LabelSecondary else AppleColors.SystemBlue,
+                                    fontSize = 14.5.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                ),
                             )
 
                             Box(
                                 modifier = Modifier
+                                    .size(width = 38.dp, height = 32.dp)
                                     .clip(RoundedCornerShape(8.dp))
                                     .background(AppleColors.TertiaryFill)
                                     .clickable {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         onUpdateBand(selectedBand.copy(gainDb = (selectedBand.gainDb + 0.1).coerceIn(-12.0, 12.0)))
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp),
-                            ) { Text("+", color = AppleColors.LabelPrimary, fontSize = 15.sp) }
+                                    },
+                                contentAlignment = Alignment.Center,
+                            ) { Text("+", color = AppleColors.LabelPrimary, fontSize = 16.sp, fontWeight = FontWeight.Medium) }
                         }
                     }
-                    Spacer(Modifier.height(4.dp))
                     StudioSlider(
                         value = selectedBand.gainDb.toFloat(),
                         onValueChange = { g -> onUpdateBand(selectedBand.copy(gainDb = g.toDouble())) },
                         valueRange = -12f..12f,
+                        centerZero = true,
                     )
                 }
 
@@ -366,6 +370,7 @@ fun EqualizerScreen(
                     readout = "${"%.2f".format(selectedBand.q)}",
                     value = qNorm,
                     valueRange = 0f..1f,
+                    centerZero = false,
                     onValueChange = { qn ->
                         val newQ = kotlin.math.exp(ln(0.3) + qn * (ln(12.0) - ln(0.3)))
                         onUpdateBand(selectedBand.copy(q = newQ))
@@ -381,6 +386,61 @@ fun EqualizerScreen(
                     )
                 }
             }
+        }
+
+        Spacer(Modifier.height(18.dp))
+
+        // 4. B&K 5128 / JM-1 Macro Taste Overlay + Ear-Canal Resonance Calibrator (Secondary Tonal Shaping)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppleSectionHeader("Macro Taste & Ear Scan")
+            if (kotlin.math.abs(macroTiltDbPerOct) > 0.01f || kotlin.math.abs(macroBassShelfDb) > 0.01f) {
+                Text(
+                    text = "Reset Taste",
+                    color = AppleColors.SystemBlue,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier
+                        .padding(end = 4.dp, bottom = 6.dp)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            onResetMacroTaste()
+                        },
+                )
+            }
+        }
+        AppleGroupedCard {
+            AppleSliderRow(
+                title = "Spectral Tilt (Warm ↔ Bright)",
+                readout = "${"%+.1f".format(macroTiltDbPerOct)} dB/oct",
+                value = macroTiltDbPerOct,
+                valueRange = -2.0f..2.0f,
+                centerZero = true,
+                onValueChange = onSetMacroTiltDbPerOct,
+            )
+            AppleInsetDivider()
+            AppleSliderRow(
+                title = "Sub-Bass Shelf (105 Hz)",
+                readout = "${"%+.1f".format(macroBassShelfDb)} dB",
+                value = macroBassShelfDb,
+                valueRange = -6.0f..6.0f,
+                centerZero = true,
+                onValueChange = onSetMacroBassShelfDb,
+            )
+            AppleInsetDivider()
+            AppleRow(
+                title = "Ear-Canal Resonance Scan",
+                subtitle = "60s 2–12 kHz sweep to notch personal IEM treble peaks",
+                leadingIcon = ZeroDbIcons.ResonanceScan,
+                leadingTint = AppleColors.SystemBlue,
+                titleColor = AppleColors.LabelPrimary,
+                valueText = "Start ›",
+                valueColor = AppleColors.SystemBlue,
+                onClick = { showEarSweepDialog = true },
+            )
         }
 
         Spacer(Modifier.height(24.dp))
@@ -457,18 +517,19 @@ private fun AppleSliderRow(
     readout: String,
     value: Float,
     valueRange: ClosedFloatingPointRange<Float>,
+    centerZero: Boolean,
     onValueChange: (Float) -> Unit,
 ) {
-    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+    Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
         Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(title, color = AppleColors.LabelPrimary, fontSize = 14.5.sp, fontWeight = FontWeight.Medium)
             Text(readout, style = TabularNumberStyle.copy(color = AppleColors.LabelSecondary, fontSize = 14.sp))
         }
-        Spacer(Modifier.height(4.dp))
         StudioSlider(
             value = value,
             onValueChange = onValueChange,
             valueRange = valueRange,
+            centerZero = centerZero,
         )
     }
 }

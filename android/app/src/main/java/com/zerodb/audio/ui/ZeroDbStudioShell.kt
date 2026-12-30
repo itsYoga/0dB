@@ -1,5 +1,10 @@
 package com.zerodb.audio.ui
 
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -20,10 +25,14 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -37,7 +46,7 @@ import com.zerodb.audio.ui.screens.SoundScreen
 import com.zerodb.audio.ui.theme.AppleColors
 
 /**
- * Clean 3-tab Apple HIG Shell: Sound (DAC & Engine), Equalizer (PEQ), Profiles (Universal Catalog).
+ * Clean 3-tab Apple HIG Shell with smooth Crossfade transitions and haptic tab feedback.
  */
 @Composable
 fun ZeroDbStudioShell(
@@ -67,103 +76,112 @@ fun ZeroDbStudioShell(
                 .padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
             val boundIdForCurrent = state.deviceProfileMap[state.activeOutputDevice.key]
-            when (state.activeTab) {
-                AppTab.SOUND -> SoundScreen(
-                    themeMode = state.themeMode,
-                    hasNotificationAccess = state.hasNotificationAccess,
-                    nowPlaying = state.nowPlaying,
-                    peqEnabled = state.peqEnabled,
-                    peqBands = state.peqBands,
-                    macroTiltDbPerOct = state.macroTiltDbPerOct,
-                    macroBassShelfDb = state.macroBassShelfDb,
-                    globalMixEnabled = state.globalMixEnabled,
-                    notificationControlsEnabled = state.notificationControlsEnabled,
-                    autoSwitchByDevice = state.autoSwitchByDevice,
-                    autoUnlockUsbOnPlug = state.autoUnlockUsbOnPlug,
-                    btAacHeadroomEnabled = state.btAacHeadroomEnabled,
-                    btAacHeadroomActive = state.btAacHeadroomActive,
-                    activeOutputDeviceName = state.activeOutputDevice.displayName,
-                    activeOutputDeviceKind = state.activeOutputDevice.kind,
-                    isCurrentProfileBoundToDevice = boundIdForCurrent == state.activePresetId,
-                    splEstimate = state.splEstimate,
-                    dacVrmsOverride = state.dacVrmsOverride,
-                    iemSensitivityDbPerVrms = state.iemSensitivityDbPerVrms,
-                    activeProfileName = state.activeProfileName,
-                    autoPreampDb = state.autoPreampDb,
-                    eqStatus = state.eqStatus,
-                    usbConnected = state.usbConnected,
-                    usbDeviceName = state.usbDeviceName,
-                    usbDeviceVariantBadge = state.usbDeviceVariantBadge,
-                    usbStatusDetail = state.usbStatusDetail,
-                    dacUnlockedZeroDb = state.dacUnlockedZeroDb,
-                    dacTargetGainDb = state.dacTargetGainDb,
-                    digitalCeilingDb = state.digitalCeilingDb,
-                    onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
-                    onOpenBluetoothSettings = onOpenBluetoothSettings,
-                    onSelectThemeMode = viewModel::setThemeMode,
-                    onMediaPlayPause = viewModel::sendMediaPlayPause,
-                    onMediaNext = viewModel::sendMediaNext,
-                    onMediaPrev = viewModel::sendMediaPrevious,
-                    onTogglePeqEnabled = viewModel::setPeqEnabled,
-                    onToggleGlobalMix = viewModel::setGlobalMixEnabled,
-                    onToggleNotificationControls = onToggleNotificationControls,
-                    onToggleAutoSwitchByDevice = viewModel::setAutoSwitchByDevice,
-                    onToggleAutoUnlockUsbOnPlug = viewModel::setAutoUnlockUsbOnPlug,
-                    onToggleBtAacHeadroom = viewModel::setBtAacHeadroomEnabled,
-                    onSetDacVrmsOverride = viewModel::setDacVrmsOverride,
-                    onSetIemSensitivityDbPerVrms = viewModel::setIemSensitivityDbPerVrms,
-                    onBindProfileToDevice = viewModel::bindCurrentProfileToActiveDevice,
-                    onClearProfileBinding = viewModel::clearBindingForActiveDevice,
-                    onSetDacTargetGainDb = viewModel::setDacTargetGainDb,
-                    onAddPeqQuickTile = onAddPeqQuickTile,
-                    onAddDacQuickTile = onAddDacQuickTile,
-                    onOpenProfiles = { viewModel.selectTab(AppTab.PROFILES) },
-                    onOpenEqualizer = { viewModel.selectTab(AppTab.EQUALIZER) },
-                    onUnlockZeroDb = onRequestDacUnlock,
-                    onRescanUsb = viewModel::refreshConnectedUsbDac,
-                    onSelectCeilingDb = viewModel::setDigitalCeilingDb,
-                )
+            Crossfade(
+                targetState = state.activeTab,
+                animationSpec = tween(durationMillis = 160),
+                label = "tabCrossfade",
+            ) { tab ->
+                when (tab) {
+                    AppTab.SOUND -> SoundScreen(
+                        themeMode = state.themeMode,
+                        hasNotificationAccess = state.hasNotificationAccess,
+                        nowPlaying = state.nowPlaying,
+                        peqEnabled = state.peqEnabled,
+                        peqBands = state.peqBands,
+                        macroTiltDbPerOct = state.macroTiltDbPerOct,
+                        macroBassShelfDb = state.macroBassShelfDb,
+                        globalMixEnabled = state.globalMixEnabled,
+                        notificationControlsEnabled = state.notificationControlsEnabled,
+                        autoSwitchByDevice = state.autoSwitchByDevice,
+                        autoUnlockUsbOnPlug = state.autoUnlockUsbOnPlug,
+                        btAacHeadroomEnabled = state.btAacHeadroomEnabled,
+                        btAacHeadroomActive = state.btAacHeadroomActive,
+                        activeOutputDeviceName = state.activeOutputDevice.displayName,
+                        activeOutputDeviceKind = state.activeOutputDevice.kind,
+                        isCurrentProfileBoundToDevice = boundIdForCurrent == state.activePresetId,
+                        splEstimate = state.splEstimate,
+                        dacVrmsOverride = state.dacVrmsOverride,
+                        iemSensitivityDbPerVrms = state.iemSensitivityDbPerVrms,
+                        activeProfileName = state.activeProfileName,
+                        autoPreampDb = state.autoPreampDb,
+                        eqStatus = state.eqStatus,
+                        usbConnected = state.usbConnected,
+                        usbDeviceName = state.usbDeviceName,
+                        usbDeviceVariantBadge = state.usbDeviceVariantBadge,
+                        usbStatusDetail = state.usbStatusDetail,
+                        dacUnlockedZeroDb = state.dacUnlockedZeroDb,
+                        dacTargetGainDb = state.dacTargetGainDb,
+                        digitalCeilingDb = state.digitalCeilingDb,
+                        onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
+                        onOpenBluetoothSettings = onOpenBluetoothSettings,
+                        onSelectThemeMode = viewModel::setThemeMode,
+                        onMediaPlayPause = viewModel::sendMediaPlayPause,
+                        onMediaNext = viewModel::sendMediaNext,
+                        onMediaPrev = viewModel::sendMediaPrevious,
+                        onTogglePeqEnabled = viewModel::setPeqEnabled,
+                        onToggleGlobalMix = viewModel::setGlobalMixEnabled,
+                        onToggleNotificationControls = onToggleNotificationControls,
+                        onToggleAutoSwitchByDevice = viewModel::setAutoSwitchByDevice,
+                        onToggleAutoUnlockUsbOnPlug = viewModel::setAutoUnlockUsbOnPlug,
+                        onToggleBtAacHeadroom = viewModel::setBtAacHeadroomEnabled,
+                        onSetDacVrmsOverride = viewModel::setDacVrmsOverride,
+                        onSetIemSensitivityDbPerVrms = viewModel::setIemSensitivityDbPerVrms,
+                        onBindProfileToDevice = viewModel::bindCurrentProfileToActiveDevice,
+                        onClearProfileBinding = viewModel::clearBindingForActiveDevice,
+                        onSetDacTargetGainDb = viewModel::setDacTargetGainDb,
+                        onAddPeqQuickTile = onAddPeqQuickTile,
+                        onAddDacQuickTile = onAddDacQuickTile,
+                        onOpenProfiles = { viewModel.selectTab(AppTab.PROFILES) },
+                        onOpenEqualizer = { viewModel.selectTab(AppTab.EQUALIZER) },
+                        onUnlockZeroDb = onRequestDacUnlock,
+                        onRescanUsb = viewModel::refreshConnectedUsbDac,
+                        onSelectCeilingDb = viewModel::setDigitalCeilingDb,
+                    )
 
-                AppTab.EQUALIZER -> EqualizerScreen(
-                    bands = state.peqBands,
-                    selectedBandId = state.selectedBandId,
-                    activeProfileName = state.activeProfileName,
-                    peqEnabled = state.peqEnabled,
-                    temporaryAbBypass = state.temporaryAbBypass,
-                    autoPreampDb = state.autoPreampDb,
-                    btAacHeadroomActive = state.btAacHeadroomActive,
-                    macroTiltDbPerOct = state.macroTiltDbPerOct,
-                    macroBassShelfDb = state.macroBassShelfDb,
-                    onSelectBand = viewModel::selectBand,
-                    onUpdateBand = viewModel::updateBand,
-                    onAddBand = viewModel::addBand,
-                    onDeleteBand = viewModel::deleteBand,
-                    onResetFlat = viewModel::resetToFlat,
-                    onSetTemporaryAbBypass = viewModel::setTemporaryAbBypass,
-                    onSetMacroTiltDbPerOct = viewModel::setMacroTiltDbPerOct,
-                    onSetMacroBassShelfDb = viewModel::setMacroBassShelfDb,
-                    onResetMacroTaste = viewModel::resetMacroTaste,
-                    onInjectResonanceNotch = viewModel::injectResonanceNotchBand,
-                    onExportAutoEqTxt = { onShareExportTxt(viewModel.buildExportParametricEqTxt()) },
-                    onImportAutoEqTxt = viewModel::importAutoEqTxt,
-                    onSaveCustomPreset = viewModel::saveCurrentAsCustomPreset,
-                )
+                    AppTab.EQUALIZER -> EqualizerScreen(
+                        bands = state.peqBands,
+                        selectedBandId = state.selectedBandId,
+                        activeProfileName = state.activeProfileName,
+                        peqEnabled = state.peqEnabled,
+                        temporaryAbBypass = state.temporaryAbBypass,
+                        autoPreampDb = state.autoPreampDb,
+                        btAacHeadroomActive = state.btAacHeadroomActive,
+                        macroTiltDbPerOct = state.macroTiltDbPerOct,
+                        macroBassShelfDb = state.macroBassShelfDb,
+                        onSelectBand = viewModel::selectBand,
+                        onUpdateBand = viewModel::updateBand,
+                        onAddBand = viewModel::addBand,
+                        onDeleteBand = viewModel::deleteBand,
+                        onResetFlat = viewModel::resetToFlat,
+                        onSetTemporaryAbBypass = viewModel::setTemporaryAbBypass,
+                        onSetMacroTiltDbPerOct = viewModel::setMacroTiltDbPerOct,
+                        onSetMacroBassShelfDb = viewModel::setMacroBassShelfDb,
+                        onResetMacroTaste = viewModel::resetMacroTaste,
+                        onInjectResonanceNotch = viewModel::injectResonanceNotchBand,
+                        onExportAutoEqTxt = { onShareExportTxt(viewModel.buildExportParametricEqTxt()) },
+                        onImportAutoEqTxt = viewModel::importAutoEqTxt,
+                        onSaveCustomPreset = viewModel::saveCurrentAsCustomPreset,
+                    )
 
-                AppTab.PROFILES -> ProfilesScreen(
-                    allPresets = state.allPresets,
-                    activePresetId = state.activePresetId,
-                    boundPresetIdForActiveDevice = boundIdForCurrent,
-                    activeOutputDeviceName = state.activeOutputDevice.displayName,
-                    onSelectPreset = { preset ->
-                        viewModel.selectPreset(preset)
-                        viewModel.selectTab(AppTab.SOUND)
-                    },
-                    onDeleteCustomPreset = viewModel::deleteCustomPreset,
-                    onImportAutoEqTxt = { txt ->
-                        viewModel.importAutoEqTxt(txt)
-                        viewModel.selectTab(AppTab.EQUALIZER)
-                    },
-                )
+                    AppTab.PROFILES -> ProfilesScreen(
+                        allPresets = state.allPresets,
+                        activePresetId = state.activePresetId,
+                        activeProfileName = state.activeProfileName,
+                        autoPreampDb = state.autoPreampDb,
+                        boundPresetIdForActiveDevice = boundIdForCurrent,
+                        activeOutputDeviceName = state.activeOutputDevice.displayName,
+                        onSelectPreset = { preset ->
+                            // Apply immediately in-place so users can audition profiles without teleporting away
+                            viewModel.selectPreset(preset)
+                        },
+                        onOpenEqualizer = { viewModel.selectTab(AppTab.EQUALIZER) },
+                        onDeleteCustomPreset = viewModel::deleteCustomPreset,
+                        onImportAutoEqTxt = { txt ->
+                            viewModel.importAutoEqTxt(txt)
+                            viewModel.selectTab(AppTab.EQUALIZER)
+                        },
+                    )
+                }
             }
         }
     }
@@ -177,14 +195,14 @@ private fun AppleTabBar(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .background(AppleColors.SecondarySurface.copy(alpha = 0.94f))
+            .background(AppleColors.SecondarySurface.copy(alpha = 0.96f))
             .navigationBarsPadding(),
     ) {
         HorizontalDivider(thickness = 0.5.dp, color = AppleColors.Separator)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(vertical = 8.dp),
+                .padding(vertical = 7.dp),
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -218,22 +236,39 @@ private fun AppleTabItem(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
+    val haptic = LocalHapticFeedback.current
     val tint = if (selected) AppleColors.SystemBlue else AppleColors.LabelSecondary
+    val iconScale by animateFloatAsState(
+        targetValue = if (selected) 1.06f else 1f,
+        animationSpec = spring(stiffness = Spring.StiffnessMedium, dampingRatio = 0.65f),
+        label = "tabScale",
+    )
+
     Column(
         modifier = Modifier
             .clickable(
                 interactionSource = remember { MutableInteractionSource() },
                 indication = null,
-                onClick = onClick,
+                onClick = {
+                    if (!selected) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onClick()
+                    }
+                },
             )
-            .padding(horizontal = 24.dp, vertical = 2.dp),
+            .padding(horizontal = 28.dp, vertical = 4.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
         Icon(
             imageVector = if (selected) selectedIcon else icon,
             contentDescription = label,
             tint = tint,
-            modifier = Modifier.size(23.dp),
+            modifier = Modifier
+                .size(23.dp)
+                .graphicsLayer {
+                    scaleX = iconScale
+                    scaleY = iconScale
+                },
         )
         Spacer(Modifier.height(2.dp))
         Text(

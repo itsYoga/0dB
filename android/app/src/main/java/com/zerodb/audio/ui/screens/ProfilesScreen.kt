@@ -12,10 +12,12 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
@@ -34,8 +36,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.zerodb.audio.domain.model.SavedPeqPreset
@@ -46,17 +51,24 @@ import com.zerodb.audio.ui.components.AppleSectionFooter
 import com.zerodb.audio.ui.components.AppleSectionHeader
 import com.zerodb.audio.ui.icons.ZeroDbIcons
 import com.zerodb.audio.ui.theme.AppleColors
+import com.zerodb.audio.ui.theme.TabularNumberStyle
 
 /**
- * Offline Searchable AutoEq Headphone, IEM & Wireless Catalog (100+ profiles, zero network).
+ * HCI-Optimized Offline AutoEq Headphone, IEM & Wireless Catalog:
+ * - Instant in-place real-time auditioning (compare profiles back-to-back without losing scroll position)
+ * - Persistent Active Profile status bar with 1-tap jump to Equalizer
+ * - Ergonomic search clear icon and scannable band-count badges
  */
 @Composable
 fun ProfilesScreen(
     allPresets: List<SavedPeqPreset>,
     activePresetId: String,
+    activeProfileName: String,
+    autoPreampDb: Double,
     boundPresetIdForActiveDevice: String?,
     activeOutputDeviceName: String,
     onSelectPreset: (SavedPeqPreset) -> Unit,
+    onOpenEqualizer: () -> Unit,
     onDeleteCustomPreset: (String) -> Unit,
     onImportAutoEqTxt: (String) -> Unit,
 ) {
@@ -64,6 +76,7 @@ fun ProfilesScreen(
     var selectedCategory by remember { mutableStateOf("All") }
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
+    val haptic = LocalHapticFeedback.current
 
     val categories = listOf("All", "Saved", "IEM", "Over-Ear", "Wireless / TWS", "Reference")
 
@@ -111,24 +124,83 @@ fun ProfilesScreen(
             Text(
                 text = "Import",
                 color = AppleColors.SystemBlue,
-                fontSize = 16.sp,
+                fontSize = 15.5.sp,
                 fontWeight = FontWeight.Medium,
-                modifier = Modifier.clickable { showImportDialog = true },
+                modifier = Modifier
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showImportDialog = true
+                    }
+                    .padding(vertical = 4.dp),
             )
         }
 
-        // Apple Search Field
+        // Live Auditioning Active Profile Bar (keeps visibility of current profile while browsing)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(AppleColors.SecondarySurface)
-                .border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(AppleColors.SystemBlue.copy(alpha = 0.09f))
+                .border(0.5.dp, AppleColors.SystemBlue.copy(alpha = 0.22f), RoundedCornerShape(14.dp))
+                .clickable {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    onOpenEqualizer()
+                }
                 .padding(horizontal = 14.dp, vertical = 11.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(ZeroDbIcons.Search, contentDescription = null, tint = AppleColors.LabelSecondary, modifier = Modifier.size(16.dp))
-            Spacer(Modifier.width(8.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "ACTIVE · TAP ANY PROFILE TO AUDITION LIVE",
+                    color = AppleColors.SystemBlue,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp,
+                )
+                Spacer(Modifier.height(2.dp))
+                Text(
+                    text = activeProfileName,
+                    color = AppleColors.LabelPrimary,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Spacer(Modifier.width(10.dp))
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(
+                    text = "Tune EQ",
+                    color = AppleColors.SystemBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                Spacer(Modifier.width(2.dp))
+                Icon(
+                    imageVector = ZeroDbIcons.ChevronRight,
+                    contentDescription = null,
+                    tint = AppleColors.SystemBlue,
+                    modifier = Modifier.size(16.dp),
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        // Ergonomic Apple Search Field with 32dp clear icon target
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 46.dp)
+                .clip(RoundedCornerShape(13.dp))
+                .background(AppleColors.SecondarySurface)
+                .border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(13.dp))
+                .padding(horizontal = 14.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(ZeroDbIcons.Search, contentDescription = null, tint = AppleColors.LabelSecondary, modifier = Modifier.size(17.dp))
+            Spacer(Modifier.width(10.dp))
             Box(modifier = Modifier.weight(1f)) {
                 if (query.isEmpty()) {
                     Text("Search 100+ IEMs, headphones, TWS...", color = AppleColors.LabelSecondary, fontSize = 15.sp)
@@ -143,12 +215,19 @@ fun ProfilesScreen(
                 )
             }
             if (query.isNotEmpty()) {
-                Text(
-                    text = "Clear",
-                    color = AppleColors.SystemBlue,
-                    fontSize = 13.sp,
-                    modifier = Modifier.clickable { query = "" },
-                )
+                Box(
+                    modifier = Modifier
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(AppleColors.TertiaryFill)
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            query = ""
+                        },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(ZeroDbIcons.Close, contentDescription = "Clear search", tint = AppleColors.LabelSecondary, modifier = Modifier.size(13.dp))
+                }
             }
         }
 
@@ -165,11 +244,16 @@ fun ProfilesScreen(
                 val isSel = cat == selectedCategory
                 Box(
                     modifier = Modifier
+                        .heightIn(min = 36.dp)
                         .clip(RoundedCornerShape(11.dp))
                         .background(if (isSel) AppleColors.SystemBlue else AppleColors.SecondarySurface)
                         .then(if (!isSel) Modifier.border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(11.dp)) else Modifier)
-                        .clickable { selectedCategory = cat }
+                        .clickable {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            selectedCategory = cat
+                        }
                         .padding(horizontal = 13.dp, vertical = 7.5.dp),
+                    contentAlignment = Alignment.Center,
                 ) {
                     Text(
                         text = cat,
@@ -202,26 +286,52 @@ fun ProfilesScreen(
                         AppleRow(
                             title = preset.name,
                             subtitle = sub,
+                            titleColor = if (isActive) AppleColors.SystemBlue else AppleColors.LabelPrimary,
                             onClick = { onSelectPreset(preset) },
                             trailing = {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                                 ) {
                                     if (!preset.isBuiltIn) {
                                         Text(
                                             text = "Delete",
                                             color = AppleColors.SystemRed,
                                             fontSize = 13.sp,
-                                            modifier = Modifier.clickable { onDeleteCustomPreset(preset.id) },
+                                            modifier = Modifier
+                                                .clickable {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onDeleteCustomPreset(preset.id)
+                                                }
+                                                .padding(vertical = 4.dp),
                                         )
                                     }
                                     if (isActive) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(CircleShape)
+                                                .background(AppleColors.SystemBlue.copy(alpha = 0.14f))
+                                                .padding(horizontal = 9.dp, vertical = 3.dp),
+                                        ) {
+                                            Text(
+                                                text = "Active",
+                                                color = AppleColors.SystemBlue,
+                                                fontSize = 11.5.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                            )
+                                        }
+                                    } else {
+                                        val bandCount = remember(preset.id, preset.parametricEqTxt) {
+                                            preset.parametricEqTxt.lineSequence().count {
+                                                it.trimStart().startsWith("Filter ", ignoreCase = true)
+                                            }
+                                        }
                                         Text(
-                                            text = "✓",
-                                            color = AppleColors.SystemBlue,
-                                            fontSize = 18.sp,
-                                            fontWeight = FontWeight.Bold,
+                                            text = if (bandCount > 0) "${bandCount}B" else "Flat",
+                                            style = TabularNumberStyle.copy(
+                                                color = AppleColors.LabelTertiary,
+                                                fontSize = 11.5.sp,
+                                            ),
                                         )
                                     }
                                 }
@@ -234,7 +344,7 @@ fun ProfilesScreen(
             }
         }
 
-        AppleSectionFooter("100% offline catalog with zero internet permission. Tap Import to paste any ParametricEQ.txt from AutoEq.app or Squiglink.")
+        AppleSectionFooter("100% offline catalog with zero internet permission. Current Preamp: ${"%.1f".format(autoPreampDb)} dB. Tap Import to paste any ParametricEQ.txt from AutoEq.app or Squiglink.")
         Spacer(Modifier.height(24.dp))
     }
 
