@@ -72,7 +72,7 @@ data class ZeroDbEngineState(
     val autoPreampDb: Double = 0.0,
     val macroTiltDbPerOct: Float = 0.0f,
     val macroBassShelfDb: Float = 0.0f,
-    val themeMode: AppThemeMode = AppThemeMode.DAYLIGHT,
+    val themeMode: AppThemeMode = AppThemeMode.LIGHT,
 )
 
 /**

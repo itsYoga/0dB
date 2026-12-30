@@ -34,7 +34,7 @@ data class NowPlayingUi(
  */
 data class ZeroDbUiState(
     val activeTab: AppTab = AppTab.SOUND,
-    val themeMode: AppThemeMode = AppThemeMode.DAYLIGHT,
+    val themeMode: AppThemeMode = AppThemeMode.LIGHT,
 
     // Live Streaming Now Playing (Spotify / TIDAL / Apple Music)
     val hasNotificationAccess: Boolean = false,

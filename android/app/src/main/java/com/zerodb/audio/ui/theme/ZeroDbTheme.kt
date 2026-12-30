@@ -2,6 +2,7 @@ package com.zerodb.audio.ui.theme
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
@@ -40,79 +41,39 @@ data class ZeroDbPalette(
     val destructive: Color,
 )
 
-private val DaylightPalette = ZeroDbPalette(
+private val LightPalette = ZeroDbPalette(
     isLight = true,
-    systemBackground = Color(0xFFF2F2F7),      // Crisp Apple iOS Grouped Light canvas
-    secondarySurface = Color(0xFFFFFFFF),      // Pure White cards
-    tertiaryFill = Color(0xFFE8E8EE),          // Soft segmented tracks & switches
+    systemBackground = Color(0xFFF2F2F7),      // Apple HIG Grouped Light canvas
+    secondarySurface = Color(0xFFFFFFFF),      // Crisp Pure White cards
+    tertiaryFill = Color(0xFFE8E8EE),          // Subtle segmented tracks & switches
     activeSegment = Color(0xFFFFFFFF),         // Elevated pure white active pill
     cardBorder = Color(0x10000000),            // Ultra-subtle 6% hairline border
     separator = Color(0x1A000000),             // Crisp 10% inset divider
     subtleGrid = Color(0x12000000),            // Clean light graph grid
-    labelPrimary = Color(0xFF111114),          // Deep crisp ink black
+    labelPrimary = Color(0xFF111114),          // High-contrast ink black
     labelSecondary = Color(0xFF636366),        // Apple Secondary Label
     labelTertiary = Color(0xFF8E8E93),         // Apple Tertiary Label
-    accent = Color(0xFF007AFF),                // Iconic Apple System Blue
-    accentFill = Color(0x22007AFF),            // Soft translucent blue curve fill
+    accent = Color(0xFF007AFF),                // Apple System Blue
+    accentFill = Color(0x22007AFF),            // Translucent curve envelope fill
     onAccent = Color(0xFFFFFFFF),
-    positive = Color(0xFF28A745),              // Clean Apple-like emerald
+    positive = Color(0xFF28A745),              // Clean emerald
     warning = Color(0xFFD97706),
     destructive = Color(0xFFE53935),
 )
 
-private val PaperPalette = ZeroDbPalette(
-    isLight = true,
-    systemBackground = Color(0xFFF4F1EA),      // Warm Gallery / Braun Paper
-    secondarySurface = Color(0xFFFDFCF9),      // Soft Ivory cards
-    tertiaryFill = Color(0xFFEAE5DB),          // Warm stone fill
-    activeSegment = Color(0xFFFDFCF9),         // Ivory active pill
-    cardBorder = Color(0x14262015),            // Subtle warm border
-    separator = Color(0x1A262015),
-    subtleGrid = Color(0x12262015),
-    labelPrimary = Color(0xFF1C1B18),          // Warm charcoal ink
-    labelSecondary = Color(0xFF66635B),
-    labelTertiary = Color(0xFF949087),
-    accent = Color(0xFFD94E2A),                // Dieter Rams / Braun Terracotta Orange
-    accentFill = Color(0x22D94E2A),
-    onAccent = Color(0xFFFFFFFF),
-    positive = Color(0xFF2B8A5B),
-    warning = Color(0xFFD97706),
-    destructive = Color(0xFFD32F2F),
-)
-
-private val MonoPalette = ZeroDbPalette(
-    isLight = true,
-    systemBackground = Color(0xFFF4F4F5),      // Minimalist Zinc 100
-    secondarySurface = Color(0xFFFFFFFF),      // Pure White cards
-    tertiaryFill = Color(0xFFE4E4E7),          // Zinc 200 track
-    activeSegment = Color(0xFFFFFFFF),         // Pure white active pill
-    cardBorder = Color(0x1409090B),
-    separator = Color(0x1A09090B),
-    subtleGrid = Color(0x1209090B),
-    labelPrimary = Color(0xFF09090B),          // Pitch Ink Black
-    labelSecondary = Color(0xFF52525B),
-    labelTertiary = Color(0xFF8C8C96),
-    accent = Color(0xFF18181B),                // Ultra-minimal Pitch Black accent
-    accentFill = Color(0x1818181B),
-    onAccent = Color(0xFFFFFFFF),
-    positive = Color(0xFF16A34A),
-    warning = Color(0xFFB45309),
-    destructive = Color(0xFFDC2626),
-)
-
 private val DarkPalette = ZeroDbPalette(
     isLight = false,
-    systemBackground = Color(0xFF0E0F12),      // Clean Apple Dark canvas (no gold!)
-    secondarySurface = Color(0xFF1C1D22),      // Apple Dark Secondary Grouped card
+    systemBackground = Color(0xFF0E0F12),      // OLED-friendly deep charcoal (avoids #000000 halation)
+    secondarySurface = Color(0xFF1C1D22),      // Elevated dark grouped card
     tertiaryFill = Color(0xFF2A2C34),          // Segmented track
-    activeSegment = Color(0xFF3A3D48),         // Elevated dark pill
+    activeSegment = Color(0xFF3A3D48),         // Elevated dark active pill
     cardBorder = Color(0x10FFFFFF),
     separator = Color(0x1AFFFFFF),
     subtleGrid = Color(0x12FFFFFF),
     labelPrimary = Color(0xFFF5F5F7),
     labelSecondary = Color(0xFF98989D),
     labelTertiary = Color(0xFF636366),
-    accent = Color(0xFF0A84FF),                // Crisp Apple Dark Mode Blue
+    accent = Color(0xFF0A84FF),                // Apple Dark Mode Blue
     accentFill = Color(0x2A0A84FF),
     onAccent = Color(0xFFFFFFFF),
     positive = Color(0xFF30D158),
@@ -120,17 +81,16 @@ private val DarkPalette = ZeroDbPalette(
     destructive = Color(0xFFFF453A),
 )
 
-fun paletteFor(mode: AppThemeMode): ZeroDbPalette = when (mode) {
-    AppThemeMode.DAYLIGHT -> DaylightPalette
-    AppThemeMode.PAPER -> PaperPalette
-    AppThemeMode.MONO -> MonoPalette
+fun paletteFor(mode: AppThemeMode, systemDark: Boolean): ZeroDbPalette = when (mode) {
+    AppThemeMode.SYSTEM -> if (systemDark) DarkPalette else LightPalette
+    AppThemeMode.LIGHT -> LightPalette
     AppThemeMode.DARK -> DarkPalette
 }
 
-val LocalZeroDbPalette = staticCompositionLocalOf { DaylightPalette }
+val LocalZeroDbPalette = staticCompositionLocalOf { LightPalette }
 
 /**
- * Dynamic theme-aware color tokens read from `LocalZeroDbPalette`.
+ * Semantic theme-aware color tokens read from `LocalZeroDbPalette`.
  */
 object AppleColors {
     val IsLight: Boolean @Composable @ReadOnlyComposable get() = LocalZeroDbPalette.current.isLight
@@ -163,10 +123,11 @@ val TabularNumberStyle = TextStyle(
 
 @Composable
 fun ZeroDbTheme(
-    themeMode: AppThemeMode = AppThemeMode.DAYLIGHT,
+    themeMode: AppThemeMode = AppThemeMode.LIGHT,
     content: @Composable () -> Unit,
 ) {
-    val target = paletteFor(themeMode)
+    val systemDark = isSystemInDarkTheme()
+    val target = paletteFor(themeMode, systemDark)
     val animSpec = tween<Color>(durationMillis = 220)
 
     val bg by animateColorAsState(target.systemBackground, animSpec, label = "bg")

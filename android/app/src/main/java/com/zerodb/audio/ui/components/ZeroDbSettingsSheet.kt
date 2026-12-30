@@ -125,7 +125,7 @@ fun ZeroDbSettingsSheet(
 
             Spacer(Modifier.height(16.dp))
 
-            // 1. Appearance (4 Themes)
+            // 1. Appearance (Standard System / Light / Dark — Apple HIG & MD3 pattern)
             AppleSectionHeader("Appearance")
             AppleGroupedCard {
                 Column(modifier = Modifier.padding(16.dp)) {
@@ -133,7 +133,7 @@ fun ZeroDbSettingsSheet(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
-                        Text("Studio Theme", color = AppleColors.LabelPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        Text("Theme", color = AppleColors.LabelPrimary, fontSize = 15.sp, fontWeight = FontWeight.Medium)
                         Text(themeMode.label, color = AppleColors.LabelSecondary, fontSize = 14.sp)
                     }
                     Spacer(Modifier.height(12.dp))

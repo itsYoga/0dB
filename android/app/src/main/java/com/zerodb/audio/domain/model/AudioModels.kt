@@ -60,13 +60,16 @@ data class ActiveOutputDevice(
 )
 
 enum class AppThemeMode(val id: String, val label: String) {
-    DAYLIGHT("daylight", "Daylight"),
-    PAPER("paper", "Paper"),
-    MONO("mono", "Mono"),
+    SYSTEM("system", "System"),
+    LIGHT("light", "Light"),
     DARK("dark", "Dark");
 
     companion object {
-        fun fromId(id: String?): AppThemeMode = entries.firstOrNull { it.id == id } ?: DAYLIGHT
+        fun fromId(id: String?): AppThemeMode = when (id) {
+            "system" -> SYSTEM
+            "dark" -> DARK
+            else -> LIGHT
+        }
     }
 }
 
@@ -106,7 +109,7 @@ data class UserPreferencesSnapshot(
     val macroBassShelfDb: Float = 0.0f,
     val dacVrmsOverride: Float = 0.0f,
     val iemSensitivityDbPerVrms: Float = 120.0f,
-    val themeMode: AppThemeMode = AppThemeMode.DAYLIGHT,
+    val themeMode: AppThemeMode = AppThemeMode.LIGHT,
     val deviceProfileMap: Map<String, String> = emptyMap(),
     val customPresets: List<SavedPeqPreset>,
 )

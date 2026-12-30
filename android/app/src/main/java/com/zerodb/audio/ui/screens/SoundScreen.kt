@@ -190,60 +190,25 @@ fun SoundScreen(
                 }
             }
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            // Single clean global action button (Spotify / Instagram / Apple Music top-bar minimalism)
+            Box(
+                modifier = Modifier
+                    .size(40.dp)
+                    .clip(CircleShape)
+                    .background(AppleColors.SecondarySurface)
+                    .border(0.5.dp, AppleColors.CardBorder, CircleShape)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        showSettingsSheet = true
+                    },
+                contentAlignment = Alignment.Center,
             ) {
-                // Interactive Theme Switcher Pill with live accent swatch affordance (min 40dp height)
-                Row(
-                    modifier = Modifier
-                        .heightIn(min = 40.dp)
-                        .clip(CircleShape)
-                        .background(AppleColors.SecondarySurface)
-                        .border(0.5.dp, AppleColors.CardBorder, CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val all = AppThemeMode.entries
-                            onSelectThemeMode(all[(all.indexOf(themeMode) + 1) % all.size])
-                        }
-                        .padding(horizontal = 12.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(9.dp)
-                            .clip(CircleShape)
-                            .background(AppleColors.SystemBlue),
-                    )
-                    Text(
-                        text = themeMode.label,
-                        color = AppleColors.LabelPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-
-                // 40dp Ergonomic Settings Gear Button
-                Box(
-                    modifier = Modifier
-                        .size(40.dp)
-                        .clip(CircleShape)
-                        .background(AppleColors.SecondarySurface)
-                        .border(0.5.dp, AppleColors.CardBorder, CircleShape)
-                        .clickable {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showSettingsSheet = true
-                        },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(
-                        imageVector = ZeroDbIcons.StudioGear,
-                        contentDescription = "Settings",
-                        tint = AppleColors.LabelPrimary,
-                        modifier = Modifier.size(19.dp),
-                    )
-                }
+                Icon(
+                    imageVector = ZeroDbIcons.StudioGear,
+                    contentDescription = "Settings",
+                    tint = AppleColors.LabelPrimary,
+                    modifier = Modifier.size(19.dp),
+                )
             }
         }
 

@@ -113,7 +113,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         val macroBass = prefs.getFloat(KEY_MACRO_BASS, 0.0f).coerceIn(-6.0f, 6.0f)
         val dacVrmsOverride = prefs.getFloat(KEY_DAC_VRMS_OVERRIDE, 0.0f).coerceIn(0f, 8f)
         val iemSensitivity = prefs.getFloat(KEY_IEM_SENSITIVITY, 120.0f).coerceIn(85f, 135f)
-        val themeMode = AppThemeMode.fromId(prefs.getString(KEY_THEME_MODE, AppThemeMode.DAYLIGHT.id))
+        val themeMode = AppThemeMode.fromId(prefs.getString(KEY_THEME_MODE, AppThemeMode.LIGHT.id))
         val bindings = parseDeviceBindings(prefs.getString(KEY_DEVICE_BINDINGS, "{}") ?: "{}")
         val customs = parseCustomPresets(prefs.getString(KEY_CUSTOM_PRESETS, "[]") ?: "[]")
 
