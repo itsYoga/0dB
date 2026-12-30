@@ -1,6 +1,7 @@
 package com.zerodb.audio.ui.components
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -67,7 +68,8 @@ fun AppleGroupedCard(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
-            .background(AppleColors.SecondarySurface),
+            .background(AppleColors.SecondarySurface)
+            .border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(16.dp)),
         content = content,
     )
 }
@@ -175,6 +177,10 @@ fun AppleSegmentedControl(
                     .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
                     .background(if (selected) AppleColors.ActiveSegment else Color.Transparent)
+                    .then(
+                        if (selected) Modifier.border(0.5.dp, AppleColors.CardBorder, RoundedCornerShape(8.dp))
+                        else Modifier,
+                    )
                     .clickable { onSelect(idx) }
                     .padding(vertical = 8.dp),
                 contentAlignment = Alignment.Center,

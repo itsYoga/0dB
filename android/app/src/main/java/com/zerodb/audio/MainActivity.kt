@@ -29,6 +29,7 @@ import com.zerodb.audio.system.QuickSettingsHelper
 import com.zerodb.audio.system.ZeroDbCompanionService
 import com.zerodb.audio.ui.ZeroDbStudioShell
 import com.zerodb.audio.ui.theme.ZeroDbTheme
+import com.zerodb.audio.ui.theme.paletteFor
 import com.zerodb.audio.usb.UsbDacVolumeController
 
 /**
@@ -95,8 +96,19 @@ class MainActivity : ComponentActivity() {
         ContextCompat.registerReceiver(this, systemReceiver, audioSessionFilter, ContextCompat.RECEIVER_EXPORTED)
 
         setContent {
-            ZeroDbTheme {
-                val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+            val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+
+            LaunchedEffect(uiState.themeMode) {
+                val isLight = paletteFor(uiState.themeMode).isLight
+                val style = if (isLight) {
+                    SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
+                } else {
+                    SystemBarStyle.dark(Color.TRANSPARENT)
+                }
+                enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+            }
+
+            ZeroDbTheme(themeMode = uiState.themeMode) {
 
                 val recordAudioLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),

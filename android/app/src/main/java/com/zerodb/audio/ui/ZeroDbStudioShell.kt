@@ -69,6 +69,7 @@ fun ZeroDbStudioShell(
             val boundIdForCurrent = state.deviceProfileMap[state.activeOutputDevice.key]
             when (state.activeTab) {
                 AppTab.SOUND -> SoundScreen(
+                    themeMode = state.themeMode,
                     hasNotificationAccess = state.hasNotificationAccess,
                     nowPlaying = state.nowPlaying,
                     peqEnabled = state.peqEnabled,
@@ -96,6 +97,7 @@ fun ZeroDbStudioShell(
                     digitalCeilingDb = state.digitalCeilingDb,
                     onOpenNotificationAccessSettings = onOpenNotificationAccessSettings,
                     onOpenBluetoothSettings = onOpenBluetoothSettings,
+                    onSelectThemeMode = viewModel::setThemeMode,
                     onMediaPlayPause = viewModel::sendMediaPlayPause,
                     onMediaNext = viewModel::sendMediaNext,
                     onMediaPrev = viewModel::sendMediaPrevious,

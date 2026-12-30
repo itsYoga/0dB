@@ -59,6 +59,17 @@ data class ActiveOutputDevice(
     val kind: OutputDeviceKind,
 )
 
+enum class AppThemeMode(val id: String, val label: String) {
+    DAYLIGHT("daylight", "Daylight"),
+    PAPER("paper", "Paper"),
+    MONO("mono", "Mono"),
+    DARK("dark", "Dark");
+
+    companion object {
+        fun fromId(id: String?): AppThemeMode = entries.firstOrNull { it.id == id } ?: DAYLIGHT
+    }
+}
+
 enum class SplSafetyTier {
     SAFE,
     MODERATE,
@@ -95,6 +106,7 @@ data class UserPreferencesSnapshot(
     val macroBassShelfDb: Float = 0.0f,
     val dacVrmsOverride: Float = 0.0f,
     val iemSensitivityDbPerVrms: Float = 120.0f,
+    val themeMode: AppThemeMode = AppThemeMode.DAYLIGHT,
     val deviceProfileMap: Map<String, String> = emptyMap(),
     val customPresets: List<SavedPeqPreset>,
 )

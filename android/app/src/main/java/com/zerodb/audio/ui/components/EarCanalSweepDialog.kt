@@ -160,7 +160,7 @@ fun EarCanalSweepDialog(
                     },
                     valueRange = 0f..1f,
                     colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
+                        thumbColor = AppleColors.SystemBlue,
                         activeTrackColor = AppleColors.SystemBlue,
                         inactiveTrackColor = AppleColors.TertiaryFill,
                     ),
@@ -179,7 +179,7 @@ fun EarCanalSweepDialog(
                     onValueChange = { levelDbfs = it.toDouble() },
                     valueRange = -36f..-14f,
                     colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
+                        thumbColor = AppleColors.LabelSecondary,
                         activeTrackColor = AppleColors.LabelSecondary,
                         inactiveTrackColor = AppleColors.TertiaryFill,
                     ),
@@ -271,7 +271,7 @@ fun EarCanalSweepDialog(
                 ) {
                     Text(
                         text = "Mark Sharp Peak (-3.0 dB · Q 5.0)",
-                        color = AppleColors.SystemBackground,
+                        color = AppleColors.OnAccent,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.Bold,
                     )

@@ -173,7 +173,7 @@ fun EqualizerScreen(
                         ) {
                             Text(
                                 text = if (temporaryAbBypass) "ORIGINAL" else "Hold A/B",
-                                color = if (temporaryAbBypass) AppleColors.SystemBackground else AppleColors.LabelPrimary,
+                                color = if (temporaryAbBypass) AppleColors.OnAccent else AppleColors.LabelPrimary,
                                 fontSize = 12.sp,
                                 fontWeight = FontWeight.SemiBold,
                             )
@@ -260,7 +260,7 @@ fun EqualizerScreen(
                 ) {
                     Text(
                         text = "${idx + 1} · $freqStr Hz",
-                        color = if (isSel) AppleColors.SystemBackground else AppleColors.LabelSecondary,
+                        color = if (isSel) AppleColors.OnAccent else AppleColors.LabelSecondary,
                         fontSize = 13.sp,
                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                     )
@@ -351,7 +351,7 @@ fun EqualizerScreen(
                         onValueChange = { g -> onUpdateBand(selectedBand.copy(gainDb = g.toDouble())) },
                         valueRange = -12f..12f,
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
+                            thumbColor = AppleColors.SystemBlue,
                             activeTrackColor = AppleColors.SystemBlue,
                             inactiveTrackColor = AppleColors.TertiaryFill,
                         ),
@@ -471,7 +471,7 @@ private fun AppleSliderRow(
             onValueChange = onValueChange,
             valueRange = valueRange,
             colors = SliderDefaults.colors(
-                thumbColor = Color.White,
+                thumbColor = AppleColors.SystemBlue,
                 activeTrackColor = AppleColors.SystemBlue,
                 inactiveTrackColor = AppleColors.TertiaryFill,
             ),

@@ -52,6 +52,15 @@ fun PeqGraphCanvas(
     val currentTilt by rememberUpdatedState(macroTiltDbPerOct)
     val currentBass by rememberUpdatedState(macroBassShelfDb)
 
+    // Hoist Composable theme colors before non-Composable Canvas draw block
+    val gridColor = AppleColors.SubtleGrid
+    val zeroLineColor = AppleColors.Separator
+    val accentColor = AppleColors.SystemBlue
+    val accentFillColor = AppleColors.SystemBlueFill
+    val surfaceColor = AppleColors.SecondarySurface
+    val labelPrimaryColor = AppleColors.LabelPrimary
+    val labelTertiaryColor = AppleColors.LabelTertiary
+
     Box(
         modifier = modifier
             .fillMaxWidth()
@@ -97,13 +106,13 @@ fun PeqGraphCanvas(
 
             for (f in GRID_FREQS) {
                 val x = PeqMath.freqToNormX(f) * w
-                drawLine(AppleColors.SubtleGrid, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
+                drawLine(gridColor, Offset(x, 0f), Offset(x, h), strokeWidth = 1f)
             }
 
             for (db in GRID_DBS) {
                 val y = dbToY(db, h)
                 drawLine(
-                    color = if (db == 0.0) AppleColors.Separator else AppleColors.SubtleGrid,
+                    color = if (db == 0.0) zeroLineColor else gridColor,
                     start = Offset(0f, y),
                     end = Offset(w, y),
                     strokeWidth = if (db == 0.0) 1.5f else 1f,
@@ -140,12 +149,12 @@ fun PeqGraphCanvas(
             fillPath.lineTo(w, zeroY)
             fillPath.close()
 
-            val strokeColor = if (enabled) AppleColors.SystemBlue else AppleColors.LabelTertiary
+            val strokeColor = if (enabled) accentColor else labelTertiaryColor
             if (enabled) {
                 drawPath(
                     path = fillPath,
                     brush = Brush.verticalGradient(
-                        colors = listOf(AppleColors.SystemBlueFill, Color.Transparent),
+                        colors = listOf(accentFillColor, Color.Transparent),
                         startY = 0f,
                         endY = h,
                     ),
@@ -164,22 +173,22 @@ fun PeqGraphCanvas(
 
                 if (isSelected && enabled) {
                     drawCircle(
-                        color = AppleColors.SystemBlue.copy(alpha = 0.25f),
+                        color = accentColor.copy(alpha = 0.22f),
                         radius = 15f,
                         center = Offset(x, y),
                     )
                 }
 
                 drawCircle(
-                    color = AppleColors.SecondarySurface,
+                    color = surfaceColor,
                     radius = if (isSelected) 7.5f else 5.5f,
                     center = Offset(x, y),
                 )
                 drawCircle(
                     color = when {
-                        !enabled || !band.enabled -> AppleColors.LabelTertiary
-                        isSelected -> AppleColors.SystemBlue
-                        else -> AppleColors.LabelPrimary
+                        !enabled || !band.enabled -> labelTertiaryColor
+                        isSelected -> accentColor
+                        else -> labelPrimaryColor
                     },
                     radius = if (isSelected) 7.5f else 5.5f,
                     center = Offset(x, y),

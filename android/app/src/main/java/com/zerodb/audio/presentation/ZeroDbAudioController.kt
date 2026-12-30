@@ -3,6 +3,7 @@ package com.zerodb.audio.presentation
 import com.zerodb.audio.data.audio.AndroidSystemEqAdapter
 import com.zerodb.audio.data.preset.AndroidPeqPresetStore
 import com.zerodb.audio.domain.model.ActiveOutputDevice
+import com.zerodb.audio.domain.model.AppThemeMode
 import com.zerodb.audio.domain.model.DacDeviceInfo
 import com.zerodb.audio.domain.model.OutputDeviceKind
 import com.zerodb.audio.domain.model.SavedPeqPreset
@@ -71,6 +72,7 @@ data class ZeroDbEngineState(
     val autoPreampDb: Double = 0.0,
     val macroTiltDbPerOct: Float = 0.0f,
     val macroBassShelfDb: Float = 0.0f,
+    val themeMode: AppThemeMode = AppThemeMode.DAYLIGHT,
 )
 
 /**
@@ -148,6 +150,7 @@ class ZeroDbAudioController(
                 macroBassShelfDb = snap.macroBassShelfDb,
                 dacVrmsOverride = snap.dacVrmsOverride,
                 iemSensitivityDbPerVrms = snap.iemSensitivityDbPerVrms,
+                themeMode = snap.themeMode,
                 activeOutputDevice = initialDev,
                 volumeTelemetry = initialVol,
                 deviceProfileMap = snap.deviceProfileMap,
@@ -323,6 +326,11 @@ class ZeroDbAudioController(
     fun setIemSensitivityDbPerVrms(dbPerVrms: Float) {
         _state.update { it.copy(iemSensitivityDbPerVrms = dbPerVrms.coerceIn(85f, 135f)) }
         recomputeSplEstimate()
+        persistState()
+    }
+
+    fun setThemeMode(mode: AppThemeMode) {
+        _state.update { it.copy(themeMode = mode) }
         persistState()
     }
 
@@ -711,6 +719,7 @@ class ZeroDbAudioController(
             macroBassShelfDb = s.macroBassShelfDb,
             dacVrmsOverride = s.dacVrmsOverride,
             iemSensitivityDbPerVrms = s.iemSensitivityDbPerVrms,
+            themeMode = s.themeMode,
         )
     }
 }

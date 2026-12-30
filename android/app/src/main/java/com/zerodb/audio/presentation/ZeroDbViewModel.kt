@@ -6,10 +6,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.palette.graphics.Palette
+import com.zerodb.audio.domain.model.AppThemeMode
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.port.MediaObserverPort
 import com.zerodb.audio.ui.peq.PeqBandUi
-import com.zerodb.audio.ui.theme.AppleColors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -40,7 +40,7 @@ class ZeroDbViewModel(
 
     private var lastArtKey: String? = null
     private var cachedArtBitmap: androidx.compose.ui.graphics.ImageBitmap? = null
-    private var cachedAmbientTint: Color = AppleColors.SecondarySurface
+    private var cachedAmbientTint: Color? = null
 
     init {
         observeEngineState()
@@ -59,6 +59,7 @@ class ZeroDbViewModel(
             controller.state.collectLatest { eng ->
                 _uiState.update { cur ->
                     cur.copy(
+                        themeMode = eng.themeMode,
                         peqEnabled = eng.peqEnabled,
                         temporaryAbBypass = eng.temporaryAbBypass,
                         globalMixEnabled = eng.globalMixEnabled,
@@ -132,25 +133,19 @@ class ZeroDbViewModel(
         }
     }
 
-    private fun decodeArtworkAndPalette(bytes: ByteArray?): Pair<androidx.compose.ui.graphics.ImageBitmap?, Color> {
-        if (bytes == null) return null to AppleColors.SecondarySurface
+    private fun decodeArtworkAndPalette(bytes: ByteArray?): Pair<androidx.compose.ui.graphics.ImageBitmap?, Color?> {
+        if (bytes == null) return null to null
         val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
-            ?: return null to AppleColors.SecondarySurface
+            ?: return null to null
 
         val palette = Palette.from(bmp).generate()
-        val rawInt = palette.getDarkVibrantColor(
-            palette.getDarkMutedColor(
-                palette.getDominantColor(0xFF16181D.toInt()),
+        val rawInt = palette.getVibrantColor(
+            palette.getMutedColor(
+                palette.getDominantColor(0),
             ),
         )
-        val raw = Color(rawInt)
-        val blended = Color(
-            red = (raw.red * 0.28f + 0.086f).coerceIn(0f, 1f),
-            green = (raw.green * 0.28f + 0.094f).coerceIn(0f, 1f),
-            blue = (raw.blue * 0.28f + 0.114f).coerceIn(0f, 1f),
-            alpha = 1f,
-        )
-        return bmp.asImageBitmap() to blended
+        val tint = if (rawInt != 0) Color(rawInt) else null
+        return bmp.asImageBitmap() to tint
     }
 
     private fun syncHomeScreenWidget() {
@@ -190,6 +185,7 @@ class ZeroDbViewModel(
     fun resetMacroTaste() = controller.resetMacroTaste()
     fun setDacVrmsOverride(vrms: Float) = controller.setDacVrmsOverride(vrms)
     fun setIemSensitivityDbPerVrms(dbPerVrms: Float) = controller.setIemSensitivityDbPerVrms(dbPerVrms)
+    fun setThemeMode(mode: AppThemeMode) = controller.setThemeMode(mode)
     fun injectResonanceNotchBand(freqHz: Double, cutDb: Double = -3.0, q: Double = 5.0) =
         controller.injectResonanceNotchBand(freqHz, cutDb, q)
     fun bindCurrentProfileToActiveDevice() = controller.bindCurrentProfileToActiveDevice()

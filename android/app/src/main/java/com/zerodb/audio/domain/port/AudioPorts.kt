@@ -1,6 +1,7 @@
 package com.zerodb.audio.domain.port
 
 import com.zerodb.audio.domain.model.ActiveOutputDevice
+import com.zerodb.audio.domain.model.AppThemeMode
 import com.zerodb.audio.domain.model.DacDeviceInfo
 import com.zerodb.audio.domain.model.DacUnlockOutcome
 import com.zerodb.audio.domain.model.ExternalNowPlaying
@@ -63,6 +64,7 @@ interface PeqPresetStorePort {
         macroBassShelfDb: Float,
         dacVrmsOverride: Float,
         iemSensitivityDbPerVrms: Float,
+        themeMode: AppThemeMode,
     )
     fun saveDeviceProfileBinding(deviceKey: String, presetId: String)
     fun clearDeviceProfileBinding(deviceKey: String)

@@ -3,12 +3,12 @@ package com.zerodb.audio.presentation
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import com.zerodb.audio.domain.model.ActiveOutputDevice
+import com.zerodb.audio.domain.model.AppThemeMode
 import com.zerodb.audio.domain.model.OutputDeviceKind
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.model.SplEstimate
 import com.zerodb.audio.domain.model.SystemEqStatus
 import com.zerodb.audio.ui.peq.PeqBandUi
-import com.zerodb.audio.ui.theme.AppleColors
 
 enum class AppTab {
     SOUND,
@@ -26,7 +26,7 @@ data class NowPlayingUi(
     val positionUpdatedAtElapsedMs: Long,
     val playbackSpeed: Float,
     val artwork: ImageBitmap?,
-    val ambientTint: Color = AppleColors.SecondarySurface,
+    val ambientTint: Color? = null,
 )
 
 /**
@@ -34,6 +34,7 @@ data class NowPlayingUi(
  */
 data class ZeroDbUiState(
     val activeTab: AppTab = AppTab.SOUND,
+    val themeMode: AppThemeMode = AppThemeMode.DAYLIGHT,
 
     // Live Streaming Now Playing (Spotify / TIDAL / Apple Music)
     val hasNotificationAccess: Boolean = false,

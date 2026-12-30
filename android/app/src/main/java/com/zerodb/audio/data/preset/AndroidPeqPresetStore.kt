@@ -1,6 +1,7 @@
 package com.zerodb.audio.data.preset
 
 import android.content.Context
+import com.zerodb.audio.domain.model.AppThemeMode
 import com.zerodb.audio.domain.model.SavedPeqPreset
 import com.zerodb.audio.domain.model.UserPreferencesSnapshot
 import com.zerodb.audio.domain.port.PeqPresetStorePort
@@ -31,6 +32,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         private const val KEY_MACRO_BASS = "macro_bass_shelf_db"
         private const val KEY_DAC_VRMS_OVERRIDE = "dac_vrms_override"
         private const val KEY_IEM_SENSITIVITY = "iem_sensitivity_db_per_vrms"
+        private const val KEY_THEME_MODE = "app_theme_mode"
         private const val KEY_DEVICE_BINDINGS = "device_profile_bindings_json"
         private const val KEY_CUSTOM_PRESETS = "custom_presets_json"
 
@@ -111,6 +113,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         val macroBass = prefs.getFloat(KEY_MACRO_BASS, 0.0f).coerceIn(-6.0f, 6.0f)
         val dacVrmsOverride = prefs.getFloat(KEY_DAC_VRMS_OVERRIDE, 0.0f).coerceIn(0f, 8f)
         val iemSensitivity = prefs.getFloat(KEY_IEM_SENSITIVITY, 120.0f).coerceIn(85f, 135f)
+        val themeMode = AppThemeMode.fromId(prefs.getString(KEY_THEME_MODE, AppThemeMode.DAYLIGHT.id))
         val bindings = parseDeviceBindings(prefs.getString(KEY_DEVICE_BINDINGS, "{}") ?: "{}")
         val customs = parseCustomPresets(prefs.getString(KEY_CUSTOM_PRESETS, "[]") ?: "[]")
 
@@ -128,6 +131,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
             macroBassShelfDb = macroBass,
             dacVrmsOverride = dacVrmsOverride,
             iemSensitivityDbPerVrms = iemSensitivity,
+            themeMode = themeMode,
             deviceProfileMap = bindings,
             customPresets = customs,
         )
@@ -147,6 +151,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
         macroBassShelfDb: Float,
         dacVrmsOverride: Float,
         iemSensitivityDbPerVrms: Float,
+        themeMode: AppThemeMode,
     ) {
         prefs.edit()
             .putString(KEY_ACTIVE_PRESET, activePresetId)
@@ -162,6 +167,7 @@ class AndroidPeqPresetStore(appContext: Context) : PeqPresetStorePort {
             .putFloat(KEY_MACRO_BASS, macroBassShelfDb.coerceIn(-6.0f, 6.0f))
             .putFloat(KEY_DAC_VRMS_OVERRIDE, dacVrmsOverride.coerceIn(0f, 8f))
             .putFloat(KEY_IEM_SENSITIVITY, iemSensitivityDbPerVrms.coerceIn(85f, 135f))
+            .putString(KEY_THEME_MODE, themeMode.id)
             .apply()
     }
 

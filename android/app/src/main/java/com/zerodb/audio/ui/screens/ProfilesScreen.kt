@@ -170,7 +170,7 @@ fun ProfilesScreen(
                 ) {
                     Text(
                         text = cat,
-                        color = if (isSel) AppleColors.SystemBackground else AppleColors.LabelSecondary,
+                        color = if (isSel) AppleColors.OnAccent else AppleColors.LabelSecondary,
                         fontSize = 13.sp,
                         fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                     )

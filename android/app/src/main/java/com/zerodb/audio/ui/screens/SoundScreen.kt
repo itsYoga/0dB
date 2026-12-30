@@ -44,6 +44,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.zerodb.audio.domain.model.AppThemeMode
 import com.zerodb.audio.domain.model.OutputDeviceKind
 import com.zerodb.audio.domain.model.SplEstimate
 import com.zerodb.audio.domain.model.SplSafetyTier
@@ -67,6 +68,7 @@ import kotlinx.coroutines.delay
  */
 @Composable
 fun SoundScreen(
+    themeMode: AppThemeMode,
     hasNotificationAccess: Boolean,
     nowPlaying: NowPlayingUi?,
     peqEnabled: Boolean,
@@ -94,6 +96,7 @@ fun SoundScreen(
     digitalCeilingDb: Double,
     onOpenNotificationAccessSettings: () -> Unit,
     onOpenBluetoothSettings: () -> Unit,
+    onSelectThemeMode: (AppThemeMode) -> Unit,
     onMediaPlayPause: () -> Unit,
     onMediaNext: () -> Unit,
     onMediaPrev: () -> Unit,
@@ -125,11 +128,37 @@ fun SoundScreen(
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
-        Text(
-            text = "0dB",
-            style = MaterialTheme.typography.displaySmall,
-            modifier = Modifier.padding(start = 4.dp, top = 4.dp, bottom = 16.dp),
-        )
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 4.dp, top = 4.dp, bottom = 16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = "0dB",
+                style = MaterialTheme.typography.displaySmall,
+            )
+            // Subtle one-tap theme pill in top-right header
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(AppleColors.SecondarySurface)
+                    .clickable {
+                        val all = AppThemeMode.entries
+                        val next = all[(all.indexOf(themeMode) + 1) % all.size]
+                        onSelectThemeMode(next)
+                    }
+                    .padding(horizontal = 12.dp, vertical = 6.dp),
+            ) {
+                Text(
+                    text = themeMode.label,
+                    color = AppleColors.SystemBlue,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
 
         // 0. Live Streaming Now Playing Card (Spotify / TIDAL / Apple Music)
         AppleSectionHeader("Now Playing")
@@ -164,12 +193,16 @@ fun SoundScreen(
                     }
                 }
 
+                val tintStart = nowPlaying.ambientTint?.copy(
+                    alpha = if (AppleColors.IsLight) 0.11f else 0.24f,
+                ) ?: AppleColors.SecondarySurface
+
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .background(
                             Brush.horizontalGradient(
-                                colors = listOf(nowPlaying.ambientTint, AppleColors.SecondarySurface),
+                                colors = listOf(tintStart, AppleColors.SecondarySurface),
                             ),
                         ),
                 ) {
@@ -263,7 +296,7 @@ fun SoundScreen(
                                     .fillMaxWidth()
                                     .height(2.5.dp)
                                     .clip(RoundedCornerShape(50))
-                                    .background(Color.White.copy(alpha = 0.12f)),
+                                    .background(AppleColors.TertiaryFill),
                             ) {
                                 Box(
                                     modifier = Modifier
@@ -387,7 +420,7 @@ fun SoundScreen(
                         },
                         valueRange = -30f..0f,
                         colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
+                            thumbColor = AppleColors.SystemBlue,
                             activeTrackColor = AppleColors.SystemBlue,
                             inactiveTrackColor = AppleColors.TertiaryFill,
                         ),
@@ -642,6 +675,34 @@ fun SoundScreen(
             )
         }
         AppleSectionFooter("All controls stay synchronized across this app, Quick Settings tiles, notification shade, and your home screen widget.")
+
+        Spacer(Modifier.height(22.dp))
+
+        // 5. Appearance & Studio Themes
+        AppleSectionHeader("Appearance")
+        AppleGroupedCard {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text("Theme", color = AppleColors.LabelPrimary, fontSize = 15.sp)
+                    Text(themeMode.label, color = AppleColors.LabelSecondary, fontSize = 14.sp)
+                }
+                Spacer(Modifier.height(10.dp))
+                val modes = AppThemeMode.entries
+                AppleSegmentedControl(
+                    options = modes.map { it.label },
+                    selectedIndex = modes.indexOf(themeMode).coerceAtLeast(0),
+                    onSelect = { onSelectThemeMode(modes[it]) },
+                )
+            }
+        }
+        AppleSectionFooter("Switch between Daylight (Pure White), Paper (Warm Studio), Mono (High-Contrast), and Dark themes anytime.")
 
         Spacer(Modifier.height(24.dp))
     }
