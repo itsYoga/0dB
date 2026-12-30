@@ -428,9 +428,14 @@ fun SoundScreen(
             AppleInsetDivider()
             AppleRow(
                 title = if (isCurrentProfileBoundToDevice) {
-                    "Linked \"$activeProfileName\" · Tap to Unlink"
+                    "Linked to $activeOutputDeviceName"
                 } else {
-                    "Remember \"$activeProfileName\" for $activeOutputDeviceName"
+                    "Remember Profile for $activeOutputDeviceName"
+                },
+                subtitle = if (isCurrentProfileBoundToDevice) {
+                    "$activeProfileName · Tap to unlink"
+                } else {
+                    "Auto-apply $activeProfileName on this output"
                 },
                 titleColor = if (isCurrentProfileBoundToDevice) AppleColors.SystemGreen else AppleColors.SystemBlue,
                 onClick = if (isCurrentProfileBoundToDevice) onClearProfileBinding else onBindProfileToDevice,
