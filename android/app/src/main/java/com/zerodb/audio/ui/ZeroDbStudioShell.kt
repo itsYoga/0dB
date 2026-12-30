@@ -1,10 +1,16 @@
 package com.zerodb.audio.ui
 
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -76,10 +82,20 @@ fun ZeroDbStudioShell(
                 .padding(bottom = innerPadding.calculateBottomPadding()),
         ) {
             val boundIdForCurrent = state.deviceProfileMap[state.activeOutputDevice.key]
-            Crossfade(
+            val tabEasing = remember { CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f) }
+            AnimatedContent(
                 targetState = state.activeTab,
-                animationSpec = tween(durationMillis = 160),
-                label = "tabCrossfade",
+                transitionSpec = {
+                    val forward = targetState.ordinal >= initialState.ordinal
+                    val shift = if (forward) 28 else -28
+                    (fadeIn(tween(200, easing = tabEasing)) +
+                        slideInHorizontally(tween(220, easing = tabEasing)) { shift })
+                        .togetherWith(
+                            fadeOut(tween(150)) +
+                                slideOutHorizontally(tween(180, easing = tabEasing)) { -shift / 2 },
+                        )
+                },
+                label = "tabTransition",
             ) { tab ->
                 when (tab) {
                     AppTab.SOUND -> SoundScreen(

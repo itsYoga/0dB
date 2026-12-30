@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Seamless Android 12-16 Splash Screen matching the 0dB Phase-Inverted Zero icon -->
+    <style name="Theme.ZeroDb" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0E0F12</item>
+        <item name="android:windowSplashScreenBackground">#0E0F12</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/ic_launcher_foreground</item>
+        <item name="android:windowSplashScreenAnimationDuration">0</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+</resources>

@@ -19,16 +19,26 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.zerodb.audio.presentation.ZeroDbViewModel
 import com.zerodb.audio.system.QuickSettingsHelper
 import com.zerodb.audio.system.ZeroDbCompanionService
 import com.zerodb.audio.ui.ZeroDbStudioShell
+import com.zerodb.audio.ui.components.ZeroDbLaunchOverlay
 import com.zerodb.audio.ui.theme.ZeroDbTheme
 import com.zerodb.audio.ui.theme.paletteFor
 import com.zerodb.audio.usb.UsbDacVolumeController
@@ -42,6 +52,7 @@ class MainActivity : ComponentActivity() {
 
     companion object {
         const val EXTRA_AUTO_UNLOCK_DAC = "com.zerodb.audio.EXTRA_AUTO_UNLOCK_DAC"
+        private var hasPlayedLaunchIntro = false
     }
 
     private val viewModel: ZeroDbViewModel by viewModels {
@@ -74,6 +85,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            // Immediate zero-flash handoff from Android 12+ system splash to our 120Hz Phase-Lock intro
+            splashScreen.setOnExitAnimationListener { splashView -> splashView.remove() }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(Color.TRANSPARENT),
@@ -100,8 +115,11 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
             val systemDark = isSystemInDarkTheme()
-            LaunchedEffect(uiState.themeMode, systemDark) {
-                val isLight = paletteFor(uiState.themeMode, systemDark).isLight
+            var showIntroOverlay by remember { mutableStateOf(!hasPlayedLaunchIntro) }
+            var dashboardRevealed by remember { mutableStateOf(hasPlayedLaunchIntro) }
+
+            LaunchedEffect(uiState.themeMode, systemDark, dashboardRevealed) {
+                val isLight = dashboardRevealed && paletteFor(uiState.themeMode, systemDark).isLight
                 val style = if (isLight) {
                     SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT)
                 } else {
@@ -111,6 +129,17 @@ class MainActivity : ComponentActivity() {
             }
 
             ZeroDbTheme(themeMode = uiState.themeMode) {
+                val revealEasing = remember { CubicBezierEasing(0.22f, 1.0f, 0.36f, 1.0f) }
+                val shellScale by animateFloatAsState(
+                    targetValue = if (dashboardRevealed) 1f else 0.965f,
+                    animationSpec = tween(durationMillis = 320, easing = revealEasing),
+                    label = "shellScale",
+                )
+                val shellOffsetY by animateFloatAsState(
+                    targetValue = if (dashboardRevealed) 0f else 18f,
+                    animationSpec = tween(durationMillis = 320, easing = revealEasing),
+                    label = "shellOffsetY",
+                )
 
                 val recordAudioLauncher = rememberLauncherForActivityResult(
                     ActivityResultContracts.RequestPermission(),
@@ -144,44 +173,66 @@ class MainActivity : ComponentActivity() {
                     }
                 }
 
-                ZeroDbStudioShell(
-                    state = uiState,
-                    viewModel = viewModel,
-                    onOpenNotificationAccessSettings = {
-                        startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                    },
-                    onOpenBluetoothSettings = {
-                        startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
-                    },
-                    onRequestDacUnlock = triggerDacUnlock,
-                    onToggleNotificationControls = { enabled ->
-                        if (!enabled) {
-                            viewModel.setNotificationControlsEnabled(false)
-                        } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                            val hasNotifPerm = ContextCompat.checkSelfPermission(
-                                this,
-                                Manifest.permission.POST_NOTIFICATIONS,
-                            ) == PackageManager.PERMISSION_GRANTED
-                            if (hasNotifPerm) {
-                                viewModel.setNotificationControlsEnabled(true)
-                            } else {
-                                postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                            }
-                        } else {
-                            viewModel.setNotificationControlsEnabled(true)
-                        }
-                    },
-                    onAddPeqQuickTile = { QuickSettingsHelper.requestAddPeqTile(this) },
-                    onAddDacQuickTile = { QuickSettingsHelper.requestAddDacTile(this) },
-                    onShareExportTxt = { eqTxt ->
-                        val send = Intent(Intent.ACTION_SEND).apply {
-                            type = "text/plain"
-                            putExtra(Intent.EXTRA_SUBJECT, "0dB ParametricEQ.txt")
-                            putExtra(Intent.EXTRA_TEXT, eqTxt)
-                        }
-                        startActivity(Intent.createChooser(send, "Export ParametricEQ.txt"))
-                    },
-                )
+                Box(modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                scaleX = shellScale
+                                scaleY = shellScale
+                                translationY = shellOffsetY
+                            },
+                    ) {
+                        ZeroDbStudioShell(
+                            state = uiState,
+                            viewModel = viewModel,
+                            onOpenNotificationAccessSettings = {
+                                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                            },
+                            onOpenBluetoothSettings = {
+                                startActivity(Intent(Settings.ACTION_BLUETOOTH_SETTINGS))
+                            },
+                            onRequestDacUnlock = triggerDacUnlock,
+                            onToggleNotificationControls = { enabled ->
+                                if (!enabled) {
+                                    viewModel.setNotificationControlsEnabled(false)
+                                } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    val hasNotifPerm = ContextCompat.checkSelfPermission(
+                                        this@MainActivity,
+                                        Manifest.permission.POST_NOTIFICATIONS,
+                                    ) == PackageManager.PERMISSION_GRANTED
+                                    if (hasNotifPerm) {
+                                        viewModel.setNotificationControlsEnabled(true)
+                                    } else {
+                                        postNotificationsLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                } else {
+                                    viewModel.setNotificationControlsEnabled(true)
+                                }
+                            },
+                            onAddPeqQuickTile = { QuickSettingsHelper.requestAddPeqTile(this@MainActivity) },
+                            onAddDacQuickTile = { QuickSettingsHelper.requestAddDacTile(this@MainActivity) },
+                            onShareExportTxt = { eqTxt ->
+                                val send = Intent(Intent.ACTION_SEND).apply {
+                                    type = "text/plain"
+                                    putExtra(Intent.EXTRA_SUBJECT, "0dB ParametricEQ.txt")
+                                    putExtra(Intent.EXTRA_TEXT, eqTxt)
+                                }
+                                startActivity(Intent.createChooser(send, "Export ParametricEQ.txt"))
+                            },
+                        )
+                    }
+
+                    if (showIntroOverlay) {
+                        ZeroDbLaunchOverlay(
+                            onBeginReveal = { dashboardRevealed = true },
+                            onFinished = {
+                                hasPlayedLaunchIntro = true
+                                showIntroOverlay = false
+                            },
+                        )
+                    }
+                }
             }
         }
     }

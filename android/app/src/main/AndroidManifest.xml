@@ -36,7 +36,7 @@
         android:icon="@mipmap/ic_launcher"
         android:label="0dB"
         android:supportsRtl="true"
-        android:theme="@android:style/Theme.Material.NoActionBar">
+        android:theme="@style/Theme.ZeroDb">
 
         <activity
             android:name=".MainActivity"
