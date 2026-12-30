@@ -188,9 +188,24 @@ private fun AppleTabBar(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            AppleTabItem(ZeroDbIcons.EqWave, "Sound", activeTab == AppTab.SOUND) { onSelectTab(AppTab.SOUND) }
-            AppleTabItem(ZeroDbIcons.Tune, "Equalizer", activeTab == AppTab.EQUALIZER) { onSelectTab(AppTab.EQUALIZER) }
-            AppleTabItem(ZeroDbIcons.Library, "Profiles", activeTab == AppTab.PROFILES) { onSelectTab(AppTab.PROFILES) }
+            AppleTabItem(
+                icon = ZeroDbIcons.SoundDial,
+                selectedIcon = ZeroDbIcons.SoundDialFilled,
+                label = "Sound",
+                selected = activeTab == AppTab.SOUND,
+            ) { onSelectTab(AppTab.SOUND) }
+            AppleTabItem(
+                icon = ZeroDbIcons.PeqCurve,
+                selectedIcon = ZeroDbIcons.PeqCurveFilled,
+                label = "Equalizer",
+                selected = activeTab == AppTab.EQUALIZER,
+            ) { onSelectTab(AppTab.EQUALIZER) }
+            AppleTabItem(
+                icon = ZeroDbIcons.ProfilesHeadphone,
+                selectedIcon = ZeroDbIcons.ProfilesHeadphoneFilled,
+                label = "Profiles",
+                selected = activeTab == AppTab.PROFILES,
+            ) { onSelectTab(AppTab.PROFILES) }
         }
     }
 }
@@ -198,6 +213,7 @@ private fun AppleTabBar(
 @Composable
 private fun AppleTabItem(
     icon: ImageVector,
+    selectedIcon: ImageVector,
     label: String,
     selected: Boolean,
     onClick: () -> Unit,
@@ -213,7 +229,12 @@ private fun AppleTabItem(
             .padding(horizontal = 24.dp, vertical = 2.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {
-        Icon(icon, contentDescription = label, tint = tint, modifier = Modifier.size(23.dp))
+        Icon(
+            imageVector = if (selected) selectedIcon else icon,
+            contentDescription = label,
+            tint = tint,
+            modifier = Modifier.size(23.dp),
+        )
         Spacer(Modifier.height(2.dp))
         Text(
             text = label,

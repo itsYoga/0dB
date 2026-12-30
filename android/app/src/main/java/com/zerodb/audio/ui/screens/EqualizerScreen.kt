@@ -231,7 +231,7 @@ fun EqualizerScreen(
             AppleRow(
                 title = "Ear-Canal Resonance Scan",
                 subtitle = "60s 2–12 kHz sweep to notch personal IEM treble peaks",
-                leadingIcon = ZeroDbIcons.EqWave,
+                leadingIcon = ZeroDbIcons.ResonanceScan,
                 leadingTint = AppleColors.SystemBlue,
                 titleColor = AppleColors.LabelPrimary,
                 valueText = "Start",

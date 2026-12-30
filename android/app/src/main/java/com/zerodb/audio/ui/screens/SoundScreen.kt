@@ -213,7 +213,7 @@ fun SoundScreen(
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(
-                        imageVector = ZeroDbIcons.Settings,
+                        imageVector = ZeroDbIcons.StudioGear,
                         contentDescription = "Settings",
                         tint = AppleColors.LabelPrimary,
                         modifier = Modifier.size(18.dp),
@@ -228,7 +228,7 @@ fun SoundScreen(
                 AppleRow(
                     title = "Now Playing",
                     subtitle = "Connect Spotify, TIDAL or Apple Music artwork & controls",
-                    leadingIcon = ZeroDbIcons.Library,
+                    leadingIcon = ZeroDbIcons.NowPlayingDisc,
                     leadingTint = AppleColors.SystemBlue,
                     onClick = { showDisclosureDialog = true },
                     trailing = {
@@ -244,7 +244,7 @@ fun SoundScreen(
                 AppleRow(
                     title = "Ready to Listen",
                     subtitle = "Play any track on Spotify, TIDAL, or Apple Music",
-                    leadingIcon = ZeroDbIcons.Library,
+                    leadingIcon = ZeroDbIcons.NowPlayingDisc,
                     leadingTint = AppleColors.LabelSecondary,
                 )
             } else {
@@ -298,7 +298,7 @@ fun SoundScreen(
                                 )
                             } else {
                                 Icon(
-                                    imageVector = ZeroDbIcons.Library,
+                                    imageVector = ZeroDbIcons.NowPlayingDisc,
                                     contentDescription = null,
                                     tint = AppleColors.LabelSecondary,
                                     modifier = Modifier.size(22.dp),
@@ -642,7 +642,7 @@ fun SoundScreen(
                         dacUnlockedZeroDb -> "Re-apply 0.0 dB Hardware Gain"
                         else -> "Unlock Hardware Volume to 0 dB"
                     },
-                    icon = ZeroDbIcons.Bolt,
+                    icon = ZeroDbIcons.GainUnlock,
                     containerColor = if (dacUnlockedZeroDb) AppleColors.TertiaryFill else AppleColors.SystemBlue,
                     contentColor = if (dacUnlockedZeroDb) AppleColors.LabelPrimary else AppleColors.OnAccent,
                     onClick = onUnlockZeroDb,
@@ -658,7 +658,7 @@ fun SoundScreen(
             AppleRow(
                 title = activeProfileName,
                 subtitle = eqStatus.detailText,
-                leadingIcon = if (activeOutputDeviceKind == OutputDeviceKind.BLUETOOTH) ZeroDbIcons.Bluetooth else ZeroDbIcons.Headphones,
+                leadingIcon = if (activeOutputDeviceKind == OutputDeviceKind.BLUETOOTH) ZeroDbIcons.WirelessAudio else ZeroDbIcons.IemMonitor,
                 leadingTint = AppleColors.SystemBlue,
                 onClick = onOpenProfiles,
                 trailing = {

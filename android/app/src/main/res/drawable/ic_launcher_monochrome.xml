@@ -3,12 +3,17 @@
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <!-- Precision 0dB Rotary Attenuator Dial (Android 13+ Monochrome Themed Icon) -->
+    <!-- Outer 270° calibrated scale arc -->
     <path
         android:fillColor="#00000000"
         android:strokeColor="#FFFFFF"
-        android:strokeWidth="3.2"
-        android:pathData="M54,24 A30,30 0 1,0 54,84 A30,30 0 1,0 54,24 Z" />
+        android:strokeWidth="3.8"
+        android:strokeLineCap="round"
+        android:pathData="M34.2,76.8 A28,28 0 1,1 73.8,76.8" />
+    <!-- Solid machined inner rotary knob with negative-space 12-o'clock 0 dB unity pointer -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M35.5,48.5 h3.6 v11 h-3.6 z M43.8,41.5 h3.6 v25 h-3.6 z M52.2,35.5 h3.6 v37 h-3.6 z M60.6,41.5 h3.6 v25 h-3.6 z M68.9,48.5 h3.6 v11 h-3.6 z" />
+        android:fillType="evenOdd"
+        android:pathData="M54,37.5 A19.5,19.5 0 1,1 53.99,37.5 Z M51.5,37.0 H56.5 V54.5 A2.5,2.5 0 0,1 51.5,54.5 Z" />
 </vector>
